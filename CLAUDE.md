@@ -157,6 +157,7 @@ never at the cost of a differing result. Anywhere we deliberately differ is docu
 - Benchmarks on the owner's desktop: pin CPUs (`cmd /c start /affinity 3 ...`), compare CPU time, interleave runs.
   benchmarks/micro times the resize and edge detector alone.
 - NuGet trusted publishing: the policy's workflow must be `release.yml`, package glob `ShotDetector*`.
+- global.json pins the SDK to 10.0.x (rollForward latestFeature): the runner images can carry SDK 11 beside what setup-dotnet installs, and `dotnet workload install wasm-tools` then installs net11's packs, so the net10 browser-wasm projects fail with NETSDK1147 (benchmark.yml's WebAssembly step, 2026-11-29).
 - Runners are pinned to an image version (ubuntu-26.04, windows-2025, macos-15); move a pin after a do-not-merge PR
   runs CI on the new one.
 - A failure on only some runners: GitHub's mix CPUs, some with AVX-512; log `/proc/cpuinfo`
