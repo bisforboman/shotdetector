@@ -20,6 +20,6 @@
     <PackageVersion Include="FrameReader" Version="[2.27.0, 3.0.0)" Condition="'$(FrameReaderPackageVersion)' == ''" />
     <PackageVersion Include="FrameReader" Version="[$(FrameReaderPackageVersion), 3.0.0)" Condition="'$(FrameReaderPackageVersion)' != ''" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 </Project>
