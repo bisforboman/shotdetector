@@ -118,7 +118,7 @@ jobs:
       # natively (benchmarks/wasm, its README): the first frames of two films decoded once to raw yuv420p and read from
       # the file. The step fails when the WebAssembly run's CSVs differ from the native run's. x64 only, in this job: the
       # ARM job takes longer anyway, so the workflow's time hardly grows.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: matrix.rid == 'linux-x64'
         with:
           node-version: '22'
