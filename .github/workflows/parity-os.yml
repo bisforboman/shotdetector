@@ -63,7 +63,9 @@ jobs:
         run: brew install ffmpeg > /dev/null && ffmpeg -hide_banner -version | head -1
 
       - name: Install scenedetect
-        run: pip install scenedetect==0.7.4 opencv-python-headless==5.0.0.93
+        run: |
+          pip install scenedetect==0.7.4 opencv-python==5.1.0.95
+          python tools/check-opencv.py 5.1.0.95
 
       # main's samples job's clips (made on Linux), else made here.
       - id: samples

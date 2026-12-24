@@ -589,7 +589,9 @@ jobs:
 
       - name: Install scenedetect
         if: needs.changes.outputs.docs_only != 'true'
-        run: pip install scenedetect==${{ matrix.scenedetect }} opencv-python-headless==5.0.0.93
+        run: |
+          pip install scenedetect==${{ matrix.scenedetect }} opencv-python==5.1.0.95
+          python tools/check-opencv.py 5.1.0.95
 
       # PixelTests' answers (Data/pixels.txt) are cv2's and scenedetect's: Linux's wheel must give the same file.
       - name: Pixel oracle unchanged on Linux
@@ -675,8 +677,9 @@ jobs:
 
       # Interlaced broadcast video (issue #42): with --deinterlace auto, exact against scenedetect on a lossless yadif
       # copy (FFV1, progressive), which is what deinterlacing stands for. With deinterlacing off it's informational:
-      # opencv-python 5.0.0.93 (FFmpeg 8) can't convert interlaced frames ("Cannot convert interlaced to progressive")
-      # and hands scenedetect the same nearly black image for every frame; ShotDetector reads the real ones (README).
+      # opencv-python 5.0.0.93 (FFmpeg 8) couldn't convert interlaced frames ("Cannot convert interlaced to progressive")
+      # and handed scenedetect the same nearly black image for every frame; 5.1.0.95 (FFmpeg 9) reads the real ones, as
+      # ShotDetector does (docs/backlog.md: make it required).
       # The fast-yuv path's in-process job deinterlaces with FastYuv's row yadif (--fast-yuv sets it), the others with
       # FFmpeg's yadif filter on whole frames.
       # Time ranges too (the seeks of #469 and #477): from a keyframe (frame 12, -g 12) and from mid-GOP (frame 30), on
@@ -702,7 +705,7 @@ jobs:
               --ours-args "--deinterlace auto -s $1 -e $2" --scenedetect-args "time -s $1 -e $2" --scenedetect-on .yadif.mkv || status=$?
             { echo "Frames $1 to $2:"; echo; cat r.md; echo; } >> range.md
           done
-          { echo "### Interlaced broadcast, deinterlacing off (informational: OpenCV can't read interlaced frames), ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat off.md
+          { echo "### Interlaced broadcast, deinterlacing off (informational), ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat off.md
             echo "### Interlaced broadcast, --deinterlace auto vs a yadif copy, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat auto.md
             echo "### Interlaced broadcast with a time range, --deinterlace auto vs a yadif copy, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat range.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
