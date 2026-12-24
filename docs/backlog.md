@@ -11,6 +11,14 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 ## Next
 
+- CI's OpenCV pin does nothing: pin `opencv-python` (the package scenedetect requires) instead of, or beside, `opencv-python-headless` in ci.yml, realworld.yml, benchmark.yml and parity-os.yml, and print `cv2.__version__` and its libavcodec in the jobs
+  - Why: scenedetect requires `opencv-python`, so `pip install scenedetect==... opencv-python-headless==5.0.0.93` also installs the newest `opencv-python`, after the headless one, and `import cv2` is that (found 2026-12-24: the nightly's log installs 5.1.0.95, whose cv2 bundles libavcodec 63.1.102). CI's reference moves on its own whenever OpenCV releases; it also means the comparisons have been green against OpenCV 5.1.0.95 and FFmpeg 9, which the next row asks
+  - Status: Open
+
+- `--save-chapters <file>` and `Timeline.Chapters`: scenedetect 0.7.4's `save-chapters`, the shots as chapters in FFmetadata (`ffmpeg -i video -i chapters.txt -map_chapters 1 -codec copy out.mp4`), byte-identical, with its title template and the config file's `[save-chapters]`
+  - Why: the one output of scenedetect 0.7.4, now the default mode, that ShotDetector lacks (#795); its `--stdin` is `-i -` here. compare-timeline.py checks the other exports' bytes the same way
+  - Status: Open
+
 - Parity with opencv-python-headless 5.1.0.95 (FFmpeg 9 inside): `tools/compare.py` on the samples and the real-world films with it and scenedetect 0.7.3, then move the `opencv-python-headless==` pins (ci.yml, realworld.yml, benchmark.yml, parity-os.yml) once results match
   - Why: scenedetect's frames come from OpenCV's FFmpeg, and 5.1.0.95's Linux wheel bundles libavcodec 63.1.102 where CI pins 5.0.0.93 (libavcodec 62.28.101), so users on the newest wheel may already get results that differ from ours (#786, from the weekly upstream check). This says whether they do, and is the first step before moving our own libraries to FFmpeg 9
   - Status: Open

@@ -8,7 +8,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bisforboman/shotdetector/badge)](https://scorecard.dev/viewer/?uri=github.com/bisforboman/shotdetector)
 
 Shot/cut detection for video in C#: a faithful port of [PySceneDetect](https://github.com/Breakthrough/PySceneDetect)'s
-detectors (scenedetect 0.7.3: adaptive, content, threshold, histogram and hash) that gives identical
+detectors (scenedetect 0.7.4: adaptive, content, threshold, histogram and hash) that gives identical
 results, faster and lighter than scenedetect ([Performance](#performance)). Video is decoded in-process by FFmpeg's
 libraries (the `FrameReader.Native` packages carry them) or by the [ffmpeg](https://ffmpeg.org) executable; all
 detection logic is plain C#.
@@ -235,16 +235,20 @@ Each detection is an OpenTelemetry-ready span: `.AddSource(ShotDetection.Activit
 
 Runs wherever .NET 10 and ffmpeg do, including Alpine (`apk add ffmpeg`), which CI tests.
 
-ShotDetector reproduces scenedetect 0.7.3 (`Compatibility = PySceneDetectVersion.V0_7_3`, the default) and 0.7.2
-(`V0_7_2`, `--compat 0.7.2`). 0.7.3 detects as 0.7.2 does; what it changed is where a run that reads to the end ends
+ShotDetector reproduces scenedetect 0.7.4 (`Compatibility = PySceneDetectVersion.V0_7_4`, the default) and 0.7.3
+(`V0_7_3`, `--compat 0.7.3`). 0.7.4 changed the size a cropped video is analysed at (the automatic downscale factor
+comes from the crop's own size, not a pixel more each way, so scores and cuts can differ), the last image `save-images`
+picks (counted back from the shot's last frame, not its end) and `fade-bias` in the config file (a percentage, now
+divided by 100), and it refuses content weights that are negative, not finite or all zero; without those options it
+detects as 0.7.3 does. 0.7.3 detects as 0.7.2 does; what it changed is where a run that reads to the end ends
 its last shot (a frame after the last frame's own time, which moves the end on variable frame rate video and where
 frames start late), the scene list CSV's first row without cuts ("Timecode List:" alone, where 0.7.2 left the row
 blank), the EDL's timecodes at 23.976/29.97/59.94 fps (frames counted at the nominal 24/30/60 a second, as
 non-drop-frame timecode is), the OTIO export's available range (the video's length instead of 1980 frames) and
-`$VIDEO_NAME` of a URL (its path's last segment, without the query). 0.7.1 (`V0_7_1`, `--compat 0.7.1`) is obsolete:
-it still works, but CI no longer checks it and the next major version removes it. When the default moves to a newer
-scenedetect, the previous release stays available there (see "Versions"). The scenedetect 0.6.4 mode was dropped in
-0.9.0; use ShotDetector 0.8 for it.
+`$VIDEO_NAME` of a URL (its path's last segment, without the query). 0.7.2 and 0.7.1 (`V0_7_2`, `V0_7_1`) are
+obsolete: they still work, but CI no longer checks them and the next major version removes them. When the default
+moves to a newer scenedetect, the previous release stays available there (see "Versions"). The scenedetect 0.6.4 mode
+was dropped in 0.9.0; use ShotDetector 0.8 for it.
 
 `Shot.Start`/`End` are `FrameTime`s: `FrameNum` (0-based; `End` is exclusive), `Seconds`,
 `Timecode()` (also what `ToString()` gives). They print exactly as scenedetect prints them.
@@ -400,7 +404,7 @@ shotdetect -i video.mp4 --save-images thumbs --save-html thumbs/video-Scenes.htm
 
 ## Verifying against PySceneDetect
 
-CI (`.github/workflows/ci.yml`) checks every pull request on Linux against scenedetect 0.7.3 and 0.7.2 (each in its
+CI (`.github/workflows/ci.yml`) checks every pull request on Linux against scenedetect 0.7.4 and 0.7.3 (each in its
 compatibility mode), for the core path
 and the FastYuv path, with the latest stable
 ffmpeg. On every sample clip and every detector:
@@ -413,7 +417,7 @@ The comparison table is in each run's job summary. The same check runs locally:
 ```
 pwsh tools/make-samples.ps1
 python tools/compare.py samples/*.mp4 [--detector adaptive|content|threshold|both|all] [--stats] [--fast-yuv]
-    [--compat 0.7.2 --scenedetect-python path/to/python] [--weights 1 1 1 1] [--report table.md]
+    [--compat 0.7.3 --scenedetect-python path/to/python] [--weights 1 1 1 1] [--report table.md]
 dotnet test
 ```
 
@@ -569,8 +573,9 @@ less CPU); there its point is ARM, where it gives x86's results.
   than the cut frame (so cuts are allowed `window` frames early), and a merge still pending at the
   end of the video is dropped.
 - **ThresholdDetector:** only the FLOOR method (fades to black) is ported, which is all the CLI
-  uses. `--fade-bias` takes the detector's -1..1 meaning; the scenedetect CLI passes its value
-  through unscaled although its option accepts -100..100.
+  uses. `--fade-bias` takes the detector's -1..1 meaning; the scenedetect CLI's is a percentage, -100..100
+  (before 0.7.4 it passed the number to the detector undivided). The config file's `fade-bias` is read as scenedetect
+  reads it, in each compatibility mode.
 - **Edges:** `EdgeDetector.cs` ports cv2.Canny (aperture 3, L1 gradient) and cv2.dilate bit for bit.
   As in PySceneDetect, edges are only computed when weighted (`-w h s l e`, `-k` kernel size) or
   when writing stats, because they cost time.

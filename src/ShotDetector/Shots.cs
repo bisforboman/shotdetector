@@ -51,7 +51,7 @@ public static class Shots
     /// <param name="includeCutList">Write the first row (list-scenes --skip-cuts leaves it out).</param>
     /// <param name="cuts">The cut list for that row (<see cref="DetectionResult.Cuts"/>); default the shot starts after the first.</param>
     public static string Csv(IEnumerable<Shot> shots, bool includeCutList = true, IEnumerable<FrameTime>? cuts = null) =>
-        Csv(shots, PySceneDetectVersion.V0_7_3, includeCutList, cuts);
+        Csv(shots, PySceneDetectVersion.V0_7_4, includeCutList, cuts);
 
     /// <summary>PySceneDetect's scene list CSV as the given release writes it (<see cref="DetectedVideo.Compatibility"/>).</summary>
     /// <param name="shots">The shots.</param>

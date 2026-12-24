@@ -966,6 +966,20 @@ public class VideoTests(Clips clips) : IClassFixture<Clips>
     }
 
     // scenedetect 0.7.2's detect-hist and detect-hash defaults (bins 128, size 8) by default; 0.7.1's with Compatibility.
+    // ContentDetector from 0.7.4 refuses weights it can't score with, unless luma-only replaces them.
+    [Theory]
+    [InlineData(-1.0, 1.0)]
+    [InlineData(double.NaN, 1.0)]
+    [InlineData(double.PositiveInfinity, 1.0)]
+    [InlineData(0.0, 0.0)]
+    public void WeightsMustBeUsableFrom074(double hue, double others)
+    {
+        var o = new DetectionOptions { Detector = DetectorKind.Content, Weights = (hue, others, others, 0) };
+        Assert.Throws<ArgumentException>(() => ShotDetection.Detect(clips.ThreeShots, o));
+        Assert.Equal(3, ShotDetection.Detect(clips.ThreeShots, o with { LumaOnly = true }).Shots.Count);
+        ShotDetection.Detect(clips.ThreeShots, o with { Compatibility = PySceneDetectVersion.V0_7_3 }); // as 0.7.3: no check
+    }
+
     [Fact]
     public void HistogramAndHashDefaultsFollowTheCompatibilityRelease()
     {

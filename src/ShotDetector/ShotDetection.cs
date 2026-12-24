@@ -14,7 +14,7 @@ namespace ShotDetector;
 public enum PySceneDetectVersion
 {
     /// <summary>scenedetect 0.7.1: real frame timestamps (handles variable frame rate), fractional downscale.</summary>
-    [Obsolete("scenedetect 0.7.1 is two releases back: this mode is no longer checked against it and goes at the next major version. Use V0_7_3 (the default) or V0_7_2.")]
+    [Obsolete("scenedetect 0.7.1 is two releases back: this mode is no longer checked against it and goes at the next major version. Use V0_7_4 (the default) or V0_7_3.")]
     V0_7_1,
 
     /// <summary>
@@ -23,10 +23,11 @@ public enum PySceneDetectVersion
     /// AdaptiveDetector measures it from the frame it cuts at (#408); detect-threshold ignores fade-outs shorter than
     /// <see cref="DetectionOptions.MinOutLength"/> (0.1 s by default).
     /// </summary>
+    [Obsolete("scenedetect 0.7.2 is two releases back: this mode is no longer checked against it and goes at the next major version. Use V0_7_4 (the default) or V0_7_3.")]
     V0_7_2,
 
     /// <summary>
-    /// scenedetect 0.7.3 (the default): detection is 0.7.2's. A run that reads to the end of the video ends its last
+    /// scenedetect 0.7.3: detection is 0.7.2's. A run that reads to the end of the video ends its last
     /// shot one frame after the last frame's own time, not after the frame number's (#561: what differs on variable
     /// frame rate or a start offset); the scene list CSV's first row starts with "Timecode List:" also without cuts;
     /// the EDL counts frames at the nominal rate (24 a timecode second at 23.976 fps, #593); the OTIO export's
@@ -34,6 +35,14 @@ public enum PySceneDetectVersion
     /// URL is its path's last segment (#197).
     /// </summary>
     V0_7_3,
+
+    /// <summary>
+    /// scenedetect 0.7.4 (the default): with <see cref="DetectionOptions.Crop"/>, the automatic downscale factor comes from
+    /// the crop's own size (0.7.3: a pixel more each way, so scores and cuts can differ); save-images picks a shot's last
+    /// image FrameMargin frames before its last frame, not before its end, and none past its last frame; content weights
+    /// that are negative, not finite or all zero are refused. Detection without a crop is 0.7.3's.
+    /// </summary>
+    V0_7_4,
 }
 
 /// <summary>Which PySceneDetect detector to run.</summary>
@@ -253,8 +262,8 @@ public sealed record DetectorSettings(DetectorKind Kind)
 /// <summary>Detection settings. Defaults match the scenedetect CLI.</summary>
 public sealed record DetectionOptions
 {
-    /// <summary>Which PySceneDetect release to reproduce (default 0.7.3, the newest).</summary>
-    public PySceneDetectVersion Compatibility { get; init; } = PySceneDetectVersion.V0_7_3;
+    /// <summary>Which PySceneDetect release to reproduce (default 0.7.4, the newest).</summary>
+    public PySceneDetectVersion Compatibility { get; init; } = PySceneDetectVersion.V0_7_4;
 
     /// <summary>Which detector to run (default adaptive).</summary>
     public DetectorKind Detector { get; init; } = DetectorKind.Adaptive;
@@ -275,7 +284,10 @@ public sealed record DetectionOptions
     /// <summary>Adaptive: frames on each side to average.</summary>
     public int FrameWindow { get; init; } = 2;
 
-    /// <summary>Content/adaptive: weights of hue, saturation, luma and edge differences.</summary>
+    /// <summary>
+    /// Content/adaptive: weights of hue, saturation, luma and edge differences: finite, not negative and not all zero
+    /// (scenedetect 0.7.4 refuses others; the earlier modes take them as those releases did).
+    /// </summary>
     public (double Hue, double Sat, double Lum, double Edges) Weights { get; init; } = (1, 1, 1, 0);
 
     /// <summary>Content/adaptive: only use the V (brightness) channel; overrides <see cref="Weights"/>.</summary>
@@ -1904,9 +1916,21 @@ public static partial class ShotDetection
     static IReadOnlyList<DetectorSettings> Settings(DetectionOptions o) =>
         o.Detectors is not { Count: > 0 } ? [new DetectorSettings(o.Detector) { Threshold = o.Threshold }] : o.Detectors;
 
+    /// <summary>ContentDetector's checks from 0.7.4: weights it would score NaN or nonsense with.</summary>
+    static void CheckWeights((double Hue, double Sat, double Lum, double Edges) w)
+    {
+        double[] all = [w.Hue, w.Sat, w.Lum, w.Edges];
+        if (!all.All(x => double.IsFinite(x) && x >= 0))
+            throw new ArgumentException("Weights must be finite and not negative.");
+        if (all.All(x => x == 0))
+            throw new ArgumentException("At least one of the Weights must not be zero.");
+    }
+
     static IDetector Build(DetectorSettings st, DetectionOptions o, VideoReader video, int minSceneLen, Stats? stats)
     {
+#pragma warning disable CS0618 // obsolete until the next major version removes it
         bool v072 = o.Compatibility >= PySceneDetectVersion.V0_7_2;
+#pragma warning restore CS0618
         int frameWindow = st.FrameWindow ?? o.FrameWindow,
             bins = st.Bins ?? (o.Bins > 0 ? o.Bins : v072 ? 128 : 256),
             hashSize = st.HashSize ?? (o.HashSize > 0 ? o.HashSize : v072 ? 8 : 16),
@@ -1928,7 +1952,10 @@ public static partial class ShotDetection
         ContentScorer Scorer()
         {
             var w = st.Weights ?? o.Weights;
-            var scorer = st.LumaOnly ?? o.LumaOnly ? ContentScorer.LumaOnly() : new ContentScorer(w.Hue, w.Sat, w.Lum, w.Edges);
+            bool lumaOnly = st.LumaOnly ?? o.LumaOnly;
+            if (!lumaOnly && o.Compatibility >= PySceneDetectVersion.V0_7_4)
+                CheckWeights(w);
+            var scorer = lumaOnly ? ContentScorer.LumaOnly() : new ContentScorer(w.Hue, w.Sat, w.Lum, w.Edges);
 
             // Like PySceneDetect, edges are computed when they're weighted or stats are collected.
             if (scorer.UsesEdges || o.CollectStats)

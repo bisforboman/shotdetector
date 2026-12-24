@@ -1385,9 +1385,9 @@ internal sealed partial class VideoReader
 
     /// <summary>
     /// The part of the upright frame analysed and the size the detectors see: crop like scenedetect, inclusive corners. The
-    /// "effective size" its downscale factor comes from is one pixel larger than the crop in both directions (its crop
-    /// setter adds 1 to the far corner and detect_scenes adds 1 again), while the frame is sliced to the real crop.
-    /// Reproduced as is.
+    /// "effective size" its downscale factor comes from is the crop's from 0.7.4; before, it was one pixel larger in both
+    /// directions (its crop setter adds 1 to the far corner and detect_scenes added 1 again), while the frame was sliced to
+    /// the real crop. Reproduced as is.
     /// </summary>
     internal static ((int X, int Y, int Width, int Height) Crop, int Width, int Height) AnalysedSize(int sourceWidth, int sourceHeight, DetectionOptions o)
     {
@@ -1401,7 +1401,7 @@ internal sealed partial class VideoReader
             if (minX >= sourceWidth || minY >= sourceHeight)
                 throw new ArgumentException("Crop starts outside the video.");
             crop = (minX, minY, Math.Min(maxX + 1, sourceWidth) - minX, Math.Min(maxY + 1, sourceHeight) - minY);
-            effective = (crop.Width + 1, crop.Height + 1);
+            effective = o.Compatibility >= PySceneDetectVersion.V0_7_4 ? (crop.Width, crop.Height) : (crop.Width + 1, crop.Height + 1);
         }
 
         var (width, height) = o.Downscale is { } d

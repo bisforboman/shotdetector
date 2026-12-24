@@ -531,6 +531,8 @@ public class ExportTests
     [InlineData(false, false, 30, null, "-c:v libx265", "-c:v libx265")]              // args win over crf/preset
     [InlineData(true, false, null, null, "-c:v libx265", "-map 0:v:0 -map 0:a? -map 0:s? -c:v copy -c:a copy")] // copy wins over args
     [InlineData(false, false, null, null, "-vf \\\"scale=640:-2\\\"", "-vf \"scale=640:-2\"")] // \" becomes "
+    [InlineData(false, false, null, null, " -c:v  libx265 ", "-c:v libx265")]         // no empty arguments (0.7.4)
+    [InlineData(false, false, null, null, " ", "")]
     public void SplitArgumentsAreScenedetects(bool copy, bool hq, int? crf, string? preset, string? args, string expected) =>
         Assert.Equal(expected, string.Join(' ', new SplitOptions { Copy = copy, HighQuality = hq, RateFactor = crf, Preset = preset, Args = args }.FfmpegArgs()));
 
@@ -546,10 +548,24 @@ public class ExportTests
     public void ImageTimesMatchScenedetect()
     {
         Shot[] shots = [new(1, F(0), F(100)), new(2, F(100), F(101)), new(3, F(101), F(101))];
-        var times = Export.ImageTimes(shots, Fps25, 3, 1);
-        Assert.Equal([0.04, 2.0, 3.96], times[0]);                                 // 1-frame margins at both ends
-        Assert.Equal([4.013333333333334, 4.02, 4.026666666666666], times[1]);      // margin capped by the segment
-        Assert.Equal([4.04, 4.04, 4.04], times[2]);                                // empty shot: its start
+        var before = Export.ImageTimes(shots, Fps25, 3, 1, PySceneDetectVersion.V0_7_3);
+        Assert.Equal([0.04, 2.0, 3.96], before[0]);                                // 1-frame margins at both ends
+        Assert.Equal([4.013333333333334, 4.02, 4.026666666666666], before[1]);     // margin capped by the segment
+        Assert.Equal([4.04, 4.04, 4.04], before[2]);                               // empty shot: its start
+
+        // 0.7.4 counts the last margin from the shot's last frame, and picks nothing past that frame.
+        var times = Export.ImageTimes(shots, Fps25, 3, 1, PySceneDetectVersion.V0_7_4);
+        Assert.Equal([0.04, 2.0, 3.92], times[0]);
+        Assert.Equal([4.0, 4.0, 4.0], times[1]);
+        Assert.Equal([4.04, 4.04, 4.04], times[2]);
+        Assert.Equal([0.0, 2.0, 3.96], Export.ImageTimes(shots, Fps25, 3, 0, PySceneDetectVersion.V0_7_4)[0]); // no margin: the last frame
+
+        // At 29.97 fps, four images each (scenedetect's _generate_timecode_list).
+        var ntsc = new Fps(30000, 1001);
+        Shot[] two = [new(1, FrameTime.Frame(0, ntsc), FrameTime.Frame(100, ntsc)), new(2, FrameTime.Frame(100, ntsc), FrameTime.Frame(103, ntsc))];
+        var fours = Export.ImageTimes(two, ntsc, 4, 1, PySceneDetectVersion.V0_7_4);
+        Assert.Equal([0.03336666666666667, 1.25125, 2.0854166666666667, 3.269933333333333], fours[0]);
+        Assert.Equal([3.3616916666666663, 3.3742041666666664, 3.3992291666666663, 3.4034], fours[1]);
     }
 
     // save-images -i/--interval (scenedetect 0.7.3): floor(length / interval) + 1 images per shot, at least min-images and

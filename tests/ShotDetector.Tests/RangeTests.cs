@@ -85,20 +85,28 @@ public class RangeTests(Clips clips) : IClassFixture<Clips>
     }
 
     [Fact]
-    public void CroppedVideoDownscalesFromTheCropSizePlusOne()
+    public void CroppedVideoDownscalesFromTheCropSizeFrom074()
     {
-        // A 300x240 crop: scenedetect's factor comes from 301x241 (255x204), not 300x240 (256x205).
-        var r = ShotDetection.Detect(clips.ThreeShots, Content(new() { Crop = (0, 0, 299, 239) }));
-        Assert.Equal((255, 204), (r.Video.ProcessedWidth, r.Video.ProcessedHeight));
+        // A 300x240 crop: scenedetect 0.7.4's factor comes from 300x240 (256x205), 0.7.3's from 301x241 (255x204).
+        var o = Content(new() { Crop = (0, 0, 299, 239) });
+        var r = ShotDetection.Detect(clips.ThreeShots, o);
+        Assert.Equal((256, 205), (r.Video.ProcessedWidth, r.Video.ProcessedHeight));
+        var before = ShotDetection.Detect(clips.ThreeShots, o with { Compatibility = PySceneDetectVersion.V0_7_3 });
+        Assert.Equal((255, 204), (before.Video.ProcessedWidth, before.Video.ProcessedHeight));
     }
 
     [Theory]
-    [InlineData(0, 0, 499, 299, 255, 153)]      // 500x300 crop; scenedetect's factor comes from 501x301
-    [InlineData(600, 0, 1000, 479, 135, 255)]   // runs off the right edge: 254x480 crop, factor from 255x481
-    public void CroppedDownscaleMatchesScenedetect(int x0, int y0, int x1, int y1, int w, int h)
+    [InlineData(0, 0, 499, 299, PySceneDetectVersion.V0_7_3, 255, 153)]      // 500x300 crop; 0.7.3's factor comes from 501x301
+    [InlineData(0, 0, 499, 299, PySceneDetectVersion.V0_7_4, 256, 154)]
+    [InlineData(499, 299, 0, 0, PySceneDetectVersion.V0_7_4, 256, 154)]      // the corners in either order
+    [InlineData(600, 0, 1000, 479, PySceneDetectVersion.V0_7_3, 135, 255)]   // runs off the right edge: 254x480 crop, factor from 255x481
+    [InlineData(600, 0, 1000, 479, PySceneDetectVersion.V0_7_4, 135, 256)]
+    [InlineData(0, 0, 254, 100, PySceneDetectVersion.V0_7_3, 255, 101)]      // 255 wide: below 256, or (0.7.3) a factor of 1
+    [InlineData(0, 0, 254, 100, PySceneDetectVersion.V0_7_4, 255, 101)]
+    public void CroppedDownscaleMatchesScenedetect(int x0, int y0, int x1, int y1, PySceneDetectVersion version, int w, int h)
     {
-        int actualW = Math.Min(x1 + 1, 854) - x0, actualH = Math.Min(y1 + 1, 480) - y0;
-        Assert.Equal((w, h), VideoReader.DownscaledSize(actualW + 1, actualH + 1, actualW, actualH));
+        var (_, width, height) = VideoReader.AnalysedSize(854, 480, new() { Crop = (x0, y0, x1, y1), Compatibility = version });
+        Assert.Equal((w, h), (width, height));
     }
 
     [Fact]

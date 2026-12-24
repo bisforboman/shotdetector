@@ -60,5 +60,5 @@ fi
 
 command -v pwsh > /dev/null || echo "session-start: no pwsh (make-samples.ps1, mutations): dotnet tool install -g PowerShell."
 python3 -c 'import scenedetect' 2> /dev/null \
-  || echo "session-start: for tools/compare.py: pip install scenedetect==0.7.2 opencv-python-headless (~1 min)."
+  || echo "session-start: for tools/compare.py: pip install scenedetect==0.7.4 opencv-python-headless (~1 min)."
 exit 0
