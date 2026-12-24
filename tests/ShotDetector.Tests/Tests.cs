@@ -544,6 +544,12 @@ public class ExportTests
 
     static FrameTime F(long n) => FrameTime.Frame(n, Fps25);
 
+    // Without their own times, save-images of variable frame rate video fails on some runs
+    // (VideoTests.ImagesOfNeighbouringFramesAtAVariableRate).
+    [Fact]
+    public void SelectedFramesGetTimesOfTheirOwn() =>
+        Assert.Equal("select='(eq(n\\,3)+eq(n\\,4))',setpts=N*1000/TB,scale=32:-2", Export.SelectedFrames([3, 4], "scale=32:-2"));
+
     [Fact]
     public void ImageTimesMatchScenedetect()
     {

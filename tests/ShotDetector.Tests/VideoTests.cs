@@ -967,7 +967,8 @@ public class VideoTests(Clips clips) : IClassFixture<Clips>
 
     // scenedetect 0.7.2's detect-hist and detect-hash defaults (bins 128, size 8) by default; 0.7.1's with Compatibility.
     // Neighbouring frames of variable frame rate video, whose times round to one tick at the average rate: 25 frames at 25
-    // fps, then 50 at 50 (ffmpeg's encoder refused the second of two, "Invalid pts").
+    // fps, then 50 at 50 (ffmpeg's encoder refused the second of two on most runs, "Invalid pts";
+    // ExportTests.SelectedFramesGetTimesOfTheirOwn checks it on every run).
     [Fact]
     public void ImagesOfNeighbouringFramesAtAVariableRate()
     {

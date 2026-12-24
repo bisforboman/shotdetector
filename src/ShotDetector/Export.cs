@@ -281,15 +281,12 @@ public static partial class Export
         }
 
         // One ffmpeg pass: select the wanted frames (in order) into numbered temp files, then rename.
-        // Their times are spaced out: on variable frame rate video, neighbours can round to one tick of the encoder's time
-        // base (the average rate's), and it refuses the second ("Invalid pts").
         string temp = Path.Combine(outputDir, $".shotdetector-{Guid.NewGuid():N}");
         Directory.CreateDirectory(temp);
         try
         {
             string filterFile = Path.Combine(temp, "filter.txt");
-            File.WriteAllText(filterFile,
-                $"select='{SelectFrames(frames)}',setpts=N*1000/TB,{filter}");
+            File.WriteAllText(filterFile, SelectedFrames(frames, filter));
             VideoReader.Run(video.FfmpegExe,
                 ["-v", "error", "-nostdin", "-y", .. VideoReader.InputOptions(videoPath), .. VideoReader.MaxPixels,
                     .. VideoReader.IgnoreContainerCropping(video.FfmpegExe, cancellationToken), "-i", videoPath, "-map", "0:v:0", "-/vf", filterFile,
@@ -321,6 +318,14 @@ public static partial class Export
 
         return groups;
     }
+
+    /// <summary>
+    /// The filters that keep these frames, then <paramref name="filter"/>. The frames' times are spaced out: on variable
+    /// frame rate video neighbours can round to one tick of the encoder's time base (the average rate's), and on some runs
+    /// ffmpeg takes that one and the encoder refuses the second ("Invalid pts").
+    /// </summary>
+    internal static string SelectedFrames(ReadOnlySpan<int> frames, string filter) =>
+        $"select='{SelectFrames(frames)}',setpts=N*1000/TB,{filter}";
 
     /// <summary>
     /// ffmpeg's select expression for these frames: their eq(n,F) summed as a balanced tree. A chain of a+b+c... stops

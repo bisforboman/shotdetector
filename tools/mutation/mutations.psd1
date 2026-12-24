@@ -117,7 +117,7 @@
         @{ File = 'src/ShotDetector/Export.cs'; Find = 'args.Split('' '', StringSplitOptions.RemoveEmptyEntries)'; Replace = 'args.Split('' '')'; Tests = 'ExportTests.SplitArgumentsAreScenedetects' }
 
         # save-images through the executable: neighbouring frames' times spaced out for the encoder (variable frame rate)
-        @{ File = 'src/ShotDetector/Export.cs'; Find = 'setpts=N*1000/TB,'; Replace = ''; Tests = 'VideoTests.ImagesOfNeighbouringFramesAtAVariableRate' }
+        @{ File = 'src/ShotDetector/Export.cs'; Find = 'setpts=N*1000/TB,'; Replace = ''; Tests = 'ExportTests.SelectedFramesGetTimesOfTheirOwn' }
 
         # save-images' $TIMECODE: the nearest frame's, not the picked time's
         @{ File = 'src/ShotDetector/Export.cs'; Find = 'FrameTime.FromSeconds(seconds, video.Fps).Timecode()'; Replace = 'FrameTime.FormatTimecode(seconds)'; Tests = 'VideoTests.ImageNamesHaveTheNearestFramesTimecode' }
