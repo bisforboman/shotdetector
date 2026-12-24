@@ -410,8 +410,8 @@ public sealed record DetectionOptions
     internal bool FrameTimestampsFirst { get; init; }
 
     /// <summary>
-    /// compare.py on Windows (the CLI's hidden <c>--always-bt601</c>): convert with BT.601 coefficients whatever the
-    /// colour tags say, as the Windows OpenCV wheel does (docs/decisions/); decodes with the ffmpeg executable, so with
+    /// The CLI's hidden <c>--always-bt601</c>: convert with BT.601 coefficients whatever the colour tags say, as
+    /// OpenCV 5.0's Windows wheel does (docs/decisions/; 5.1's follows them); decodes with the ffmpeg executable, so with
     /// <see cref="VideoDecoder.InProcess"/> it throws an <see cref="ArgumentException"/> rather than decode elsewhere.
     /// </summary>
     internal bool AlwaysBt601 { get; init; }

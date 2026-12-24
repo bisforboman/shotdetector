@@ -275,7 +275,7 @@ try
             case "--convert-threads": // not in --help: CI and timings, converting apart from decoding in-process
                 options = options with { ConvertThreads = NextInt() };
                 break;
-            case "--always-bt601": // not in --help: compare.py on Windows, whose OpenCV wheel converts with BT.601
+            case "--always-bt601": // not in --help: compares with OpenCV 5.0's Windows wheel, which converts with BT.601
                 options = options with { AlwaysBt601 = true };
                 break;
             case "--ffmpeg-dir":

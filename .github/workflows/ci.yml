@@ -527,7 +527,7 @@ jobs:
   # ShotDetector and scenedetect run on the same clips; cuts, scene list CSVs and per-frame stats must
   # be identical, for the core path and the FastYuv path, for each supported scenedetect release (in
   # the matching compatibility mode). The reference is scenedetect on Linux, whose OpenCV wheel
-  # bundles FFmpeg 8 and so follows colour tags (the Windows wheel's FFmpeg 7.1 doesn't). Each path in two jobs
+  # bundles FFmpeg 9 and so follows colour tags. Each path in two jobs
   # (part): the main comparison, and the rest; one job ran them all in 8 minutes.
   parity:
     needs: [changes, native, samples]
@@ -676,10 +676,8 @@ jobs:
           { echo "### detect-hash (informational), ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat hash.md; } >> "$GITHUB_STEP_SUMMARY"
 
       # Interlaced broadcast video (issue #42): with --deinterlace auto, exact against scenedetect on a lossless yadif
-      # copy (FFV1, progressive), which is what deinterlacing stands for. With deinterlacing off it's informational:
-      # opencv-python 5.0.0.93 (FFmpeg 8) couldn't convert interlaced frames ("Cannot convert interlaced to progressive")
-      # and handed scenedetect the same nearly black image for every frame; 5.1.0.95 (FFmpeg 9) reads the real ones, as
-      # ShotDetector does (docs/backlog.md: make it required).
+      # copy (FFV1, progressive), which is what deinterlacing stands for. With deinterlacing off, exact against scenedetect on
+      # the file itself: this one is 4:2:2; 4:2:0 differs (OpenCV 5.1 converts its chroma field by field: README).
       # The fast-yuv path's in-process job deinterlaces with FastYuv's row yadif (--fast-yuv sets it), the others with
       # FFmpeg's yadif filter on whole frames.
       # Time ranges too (the seeks of #469 and #477): from a keyframe (frame 12, -g 12) and from mid-GOP (frame 30), on
@@ -695,7 +693,7 @@ jobs:
           fast="${{ matrix.path == 'fast-yuv' && '--fast-yuv' || '' }}"
           for f in samples/broadcast/*.mxf; do ffmpeg -v error -y -i "$f" -an -c copy -f mpegts "${f%.mxf}.ts"; done
           for f in samples/broadcast/*.mxf samples/broadcast/*.ts; do ffmpeg -v error -y -i "$f" -an -vf yadif -c:v ffv1 "$f.yadif.mkv"; done
-          python tools/compare.py samples/broadcast/*.mxf --detector all --stats --report off.md --informational $fast || true
+          python tools/compare.py samples/broadcast/*.mxf --detector all --stats --report off.md $fast || status=$?
           python tools/compare.py samples/broadcast/*.mxf --detector all --stats --report auto.md $fast \
             --ours-args "--deinterlace auto" --scenedetect-on .yadif.mkv || status=$?
           : > range.md
@@ -705,7 +703,7 @@ jobs:
               --ours-args "--deinterlace auto -s $1 -e $2" --scenedetect-args "time -s $1 -e $2" --scenedetect-on .yadif.mkv || status=$?
             { echo "Frames $1 to $2:"; echo; cat r.md; echo; } >> range.md
           done
-          { echo "### Interlaced broadcast, deinterlacing off (informational), ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat off.md
+          { echo "### Interlaced broadcast, deinterlacing off, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat off.md
             echo "### Interlaced broadcast, --deinterlace auto vs a yadif copy, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat auto.md
             echo "### Interlaced broadcast with a time range, --deinterlace auto vs a yadif copy, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat range.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $status

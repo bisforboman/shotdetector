@@ -293,7 +293,7 @@ internal sealed partial class VideoReader
     readonly int? _convertThreads;
     readonly string[] _inputOptions;   // ffmpeg/ffprobe options for the input (an image sequence's rate)
     readonly bool _fullFrames;         // tests: the full-frame pipeline instead of the sampled one
-    readonly bool _alwaysBt601;        // compare.py on Windows: BT.601 whatever the tags, as the Windows OpenCV wheel
+    readonly bool _alwaysBt601;        // BT.601 whatever the tags, as OpenCV 5.0's Windows wheel
     readonly VideoDecoder _decoder;
     readonly string? _ffmpegDirectory;
     readonly int _rotation;            // the display rotation ffmpeg applies (degrees); 0 if none

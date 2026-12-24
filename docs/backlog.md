@@ -15,13 +15,9 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: the one output of scenedetect 0.7.4, now the default mode, that ShotDetector lacks (#795); its `--stdin` is `-i -` here. compare-timeline.py checks the other exports' bytes the same way
   - Status: Open
 
-- Interlaced video, not deinterlaced, against OpenCV 5.1.0.95: make ci.yml's "deinterlacing off" comparison required, and correct README's "Interlaced video" and Windows wheel notes
-  - Why: opencv-python 5.0.0.93 gave scenedetect the same nearly black image for every interlaced frame; 5.1.0.95 (FFmpeg 9) reads the real ones, and ShotDetector's results equal scenedetect's on the XDCAM HD sample (all detectors, stats, through the executable, 2026-12-24). README still describes the old behaviour as a difference
-  - Status: Open
-
-- The Windows OpenCV wheel's FFmpeg in 5.1.0.95: if it is FFmpeg 8 or later (it was 7.1), compare.py's `--always-bt601` on win32 goes
-  - Why: the Windows wheel decoded BT.709 as BT.601 because of its FFmpeg 7.1 (docs/decisions/2026-10-11-the-windows-opencv-wheel-s-bt-709-difference.md); a newer FFmpeg there makes the flag wrong, and parity-os.yml's Windows comparison with it. #786's last checkbox
-  - Status: Open (2026-12-24: it is FFmpeg 9, libavcodec 63.1.102, and parity-os.yml's Windows job with the flag matched 108 of 112, all four misses on bbb_trailer_480p.mov; check that they go without the flag)
+- Interlaced 4:2:0 as OpenCV 5.1 converts it (field by field), on every path: the executable (`scale=interl=-1`), in-process through FrameReader, FastYuv
+  - Why: with opencv-python 5.1.0.95 scenedetect analyses interlaced frames, and swscale converts each field on its own, so 4:2:0 chroma, and with it stats and now and then a cut, differs from ShotDetector's (2026-12-24, 576i clips made from the Sintel trailer: MPEG-2 and H.264 8-bit, stats only; H.264 10-bit, cuts too). ffmpeg's `interl=-1` gives OpenCV's bytes on the three 8-bit clips; on 10-bit 2% of the bytes still differ, by up to 11, not understood. 4:2:2 is already identical
+  - Status: Open (changes results on interlaced video, in the default mode or a new one: the owner decides)
 
 - Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x) when opencv-python's Linux wheels bundle FFmpeg 9
   - Why: scenedetect's frames come from OpenCV's FFmpeg; moving earlier risks bytes OpenCV doesn't give, and drops system FFmpeg 8 in-process
