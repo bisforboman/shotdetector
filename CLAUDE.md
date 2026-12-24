@@ -102,7 +102,8 @@ never at the cost of a differing result. Anywhere we deliberately differ is docu
   solution, sets `core.hooksPath`, and puts BtbN's pinned FFmpeg 8.1 gpl-shared (in `~/.cache/shotdetector`) on PATH
   and in `SHOTDETECTOR_FFMPEG_LIBS`; scenedetect and the samples it leaves to you.
 - Prerequisites: .NET 10, ffmpeg on PATH, PowerShell (`pwsh`: tools/make-samples.ps1, Invoke-Mutations.ps1), and for
-  the comparisons `pip install scenedetect==0.7.4 opencv-python-headless`.
+  the comparisons `pip install scenedetect==0.7.4 opencv-python==5.1.0.95` (CI's pin; not `opencv-python-headless`,
+  which installs a second cv2 over it).
 - `dotnet test ShotDetector.slnx` (~3 min; the video tests make clips). One class: `--filter
   "FullyQualifiedName~VideoTests"`.
 - `SHOTDETECTOR_FFMPEG_LIBS`: a folder of FFmpeg 8.1's shared libraries; without it the in-process tests pass without

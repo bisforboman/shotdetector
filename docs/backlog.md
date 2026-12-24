@@ -11,21 +11,17 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 ## Next
 
-- CI's OpenCV pin does nothing: pin `opencv-python` (the package scenedetect requires) instead of, or beside, `opencv-python-headless` in ci.yml, realworld.yml, benchmark.yml and parity-os.yml, and print `cv2.__version__` and its libavcodec in the jobs
-  - Why: scenedetect requires `opencv-python`, so `pip install scenedetect==... opencv-python-headless==5.0.0.93` also installs the newest `opencv-python`, after the headless one, and `import cv2` is that (found 2026-12-24: the nightly's log installs 5.1.0.95, whose cv2 bundles libavcodec 63.1.102). CI's reference moves on its own whenever OpenCV releases; it also means the comparisons have been green against OpenCV 5.1.0.95 and FFmpeg 9, which the next row asks
-  - Status: Open
-
 - `--save-chapters <file>` and `Timeline.Chapters`: scenedetect 0.7.4's `save-chapters`, the shots as chapters in FFmetadata (`ffmpeg -i video -i chapters.txt -map_chapters 1 -codec copy out.mp4`), byte-identical, with its title template and the config file's `[save-chapters]`
   - Why: the one output of scenedetect 0.7.4, now the default mode, that ShotDetector lacks (#795); its `--stdin` is `-i -` here. compare-timeline.py checks the other exports' bytes the same way
   - Status: Open
 
-- Parity with opencv-python-headless 5.1.0.95 (FFmpeg 9 inside): `tools/compare.py` on the samples and the real-world films with it and scenedetect 0.7.3, then move the `opencv-python-headless==` pins (ci.yml, realworld.yml, benchmark.yml, parity-os.yml) once results match
-  - Why: scenedetect's frames come from OpenCV's FFmpeg, and 5.1.0.95's Linux wheel bundles libavcodec 63.1.102 where CI pins 5.0.0.93 (libavcodec 62.28.101), so users on the newest wheel may already get results that differ from ours (#786, from the weekly upstream check). This says whether they do, and is the first step before moving our own libraries to FFmpeg 9
+- Interlaced video, not deinterlaced, against OpenCV 5.1.0.95: make ci.yml's "deinterlacing off" comparison required, and correct README's "Interlaced video" and Windows wheel notes
+  - Why: opencv-python 5.0.0.93 gave scenedetect the same nearly black image for every interlaced frame; 5.1.0.95 (FFmpeg 9) reads the real ones, and ShotDetector's results equal scenedetect's on the XDCAM HD sample (all detectors, stats, through the executable, 2026-12-24). README still describes the old behaviour as a difference
   - Status: Open
 
 - The Windows OpenCV wheel's FFmpeg in 5.1.0.95: if it is FFmpeg 8 or later (it was 7.1), compare.py's `--always-bt601` on win32 goes
   - Why: the Windows wheel decoded BT.709 as BT.601 because of its FFmpeg 7.1 (docs/decisions/2026-10-11-the-windows-opencv-wheel-s-bt-709-difference.md); a newer FFmpeg there makes the flag wrong, and parity-os.yml's Windows comparison with it. #786's last checkbox
-  - Status: Open
+  - Status: Open (2026-12-24: it is FFmpeg 9, libavcodec 63.1.102, and parity-os.yml's Windows job with the flag matched 108 of 112, all four misses on bbb_trailer_480p.mov; check that they go without the flag)
 
 - Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x) when opencv-python's Linux wheels bundle FFmpeg 9
   - Why: scenedetect's frames come from OpenCV's FFmpeg; moving earlier risks bytes OpenCV doesn't give, and drops system FFmpeg 8 in-process
