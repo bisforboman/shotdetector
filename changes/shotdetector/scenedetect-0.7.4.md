@@ -18,3 +18,7 @@
 
 - `SplitOptions.Args` (`--split-args`): spaces at the ends or doubled no longer give ffmpeg an empty argument, which
   failed the split; blank means no encoding arguments, as in scenedetect 0.7.4.
+- save-images' `$TIMECODE` in a file name template is the nearest frame's, as scenedetect's, in every compatibility
+  mode; it was the picked time's own, up to half a frame off. The frames and the other variables were right.
+- save-images through the ffmpeg executable could fail ("Invalid pts") on variable frame rate video when it picked
+  neighbouring frames (a short `--image-interval`, or `--frame-margin 0`).

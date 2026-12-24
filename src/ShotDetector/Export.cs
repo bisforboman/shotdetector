@@ -265,7 +265,7 @@ public static partial class Export
                     ["IMAGE_NUMBER"] = (j + 1).ToString(imageFormat, CultureInfo.InvariantCulture),
                     ["FRAME_NUMBER"] = picked[i][j].ToString(CultureInfo.InvariantCulture),
                     ["TIMESTAMP_MS"] = ((long)(seconds * 1000)).ToString(CultureInfo.InvariantCulture),
-                    ["TIMECODE"] = FrameTime.FormatTimecode(seconds).Replace(':', ';'),
+                    ["TIMECODE"] = FrameTime.FromSeconds(seconds, video.Fps).Timecode().Replace(':', ';'),
                 }) + "." + io.Format;
                 string path = Path.Combine(outputDir, file);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -281,13 +281,15 @@ public static partial class Export
         }
 
         // One ffmpeg pass: select the wanted frames (in order) into numbered temp files, then rename.
+        // Their times are spaced out: on variable frame rate video, neighbours can round to one tick of the encoder's time
+        // base (the average rate's), and it refuses the second ("Invalid pts").
         string temp = Path.Combine(outputDir, $".shotdetector-{Guid.NewGuid():N}");
         Directory.CreateDirectory(temp);
         try
         {
             string filterFile = Path.Combine(temp, "filter.txt");
             File.WriteAllText(filterFile,
-                $"select='{SelectFrames(frames)}',{filter}");
+                $"select='{SelectFrames(frames)}',setpts=N*1000/TB,{filter}");
             VideoReader.Run(video.FfmpegExe,
                 ["-v", "error", "-nostdin", "-y", .. VideoReader.InputOptions(videoPath), .. VideoReader.MaxPixels,
                     .. VideoReader.IgnoreContainerCropping(video.FfmpegExe, cancellationToken), "-i", videoPath, "-map", "0:v:0", "-/vf", filterFile,

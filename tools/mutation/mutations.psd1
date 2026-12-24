@@ -116,6 +116,12 @@
         @{ File = 'src/ShotDetector.Cli/Program.cs'; Find = 'PySceneDetectVersion.V0_7_4 ? fb / 100 : fb'; Replace = 'PySceneDetectVersion.V0_7_4 ? fb : fb'; Tests = 'CliTests.ConfigFadeBiasIsAPercentageFrom074' }
         @{ File = 'src/ShotDetector/Export.cs'; Find = 'args.Split('' '', StringSplitOptions.RemoveEmptyEntries)'; Replace = 'args.Split('' '')'; Tests = 'ExportTests.SplitArgumentsAreScenedetects' }
 
+        # save-images through the executable: neighbouring frames' times spaced out for the encoder (variable frame rate)
+        @{ File = 'src/ShotDetector/Export.cs'; Find = 'setpts=N*1000/TB,'; Replace = ''; Tests = 'VideoTests.ImagesOfNeighbouringFramesAtAVariableRate' }
+
+        # save-images' $TIMECODE: the nearest frame's, not the picked time's
+        @{ File = 'src/ShotDetector/Export.cs'; Find = 'FrameTime.FromSeconds(seconds, video.Fps).Timecode()'; Replace = 'FrameTime.FormatTimecode(seconds)'; Tests = 'VideoTests.ImageNamesHaveTheNearestFramesTimecode' }
+
         # Hash detector: the same bits on every runtime (near-flat frames, whose DCT is noise around the median): the
         # defaults' cosine tables checked in (Math.Cos differs on browser-wasm), numpy's median of the two middle values
         @{ File = 'src/ShotDetector/HashDetector.cs'; Find = 'HashCosines.For(n, rows) ?? '; Replace = ''; Tests = 'HashDetectorTests' }

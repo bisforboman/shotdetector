@@ -966,6 +966,45 @@ public class VideoTests(Clips clips) : IClassFixture<Clips>
     }
 
     // scenedetect 0.7.2's detect-hist and detect-hash defaults (bins 128, size 8) by default; 0.7.1's with Compatibility.
+    // Neighbouring frames of variable frame rate video, whose times round to one tick at the average rate: 25 frames at 25
+    // fps, then 50 at 50 (ffmpeg's encoder refused the second of two, "Invalid pts").
+    [Fact]
+    public void ImagesOfNeighbouringFramesAtAVariableRate()
+    {
+        string vfr = Path.Combine(Path.GetDirectoryName(clips.ThreeShots)!, "neighbours.mkv");
+        Clips.Run($"-v error -y -f lavfi -i testsrc2=s=160x120:r=25:d=3 -vf settb=1/1000,setpts='if(lt(N,25),N*40,1000+(N-25)*20)' -fps_mode passthrough -enc_time_base 1/1000 -c:v mpeg4 -q:v 5 {vfr}");
+        var r = ShotDetection.Detect(vfr, new() { Detector = DetectorKind.Content, Threshold = 255, Decoder = VideoDecoder.FfmpegProcess });
+        string dir = Directory.CreateTempSubdirectory("shotdetector-neighbours").FullName;
+        try
+        {
+            var files = Export.SaveImages(r, dir, new() { NumImages = 150, Width = 32 });
+            Assert.Equal(150, files.Count);
+            Assert.All(files, f => Assert.True(new FileInfo(f).Length > 0));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    // $TIMECODE is the nearest frame's, as FrameTimecode.get_timecode() prints a time in seconds; $TIMESTAMP_MS is the
+    // picked time's own. The second of four images of a 2 s shot is at 0.75 s, frame 18.75 at 25 fps.
+    [Fact]
+    public void ImageNamesHaveTheNearestFramesTimecode()
+    {
+        var r = ShotDetection.Detect(clips.ThreeShots, new() { Detector = DetectorKind.Content });
+        string dir = Directory.CreateTempSubdirectory("shotdetector-names").FullName;
+        try
+        {
+            var files = Export.SaveImages(r, dir, new() { NumImages = 4, Width = 32, FileName = "$IMAGE_NUMBER-$FRAME_NUMBER-$TIMECODE-$TIMESTAMP_MS" });
+            Assert.Equal("02-19-00;00;00.760-750.jpg", Path.GetFileName(files[1]));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     // ContentDetector from 0.7.4 refuses weights it can't score with, unless luma-only replaces them.
     [Theory]
     [InlineData(-1.0, 1.0)]
