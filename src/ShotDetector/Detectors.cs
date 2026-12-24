@@ -197,8 +197,8 @@ internal sealed class AdaptiveDetector(
 /// between the fade-out and the following fade-in, skewed by <c>fadeBias</c> (-1 = at the fade-out,
 /// 0 = midway, +1 = at the fade-in). If the video ends faded out, the fade-out frame becomes a cut
 /// (the CLI's add-last-scene, which cannot be turned off there).
-/// Differs: CEILING method is not ported. The scenedetect CLI passes --fade-bias through unscaled
-/// even though its option range is -100..100; here it takes the detector's -1..1 meaning.
+/// Differs: CEILING method is not ported. The scenedetect CLI's --fade-bias is a percentage, -100..100 (which it
+/// passed through unscaled before 0.7.4); here it takes the detector's -1..1 meaning.
 /// </summary>
 internal sealed class ThresholdDetector(
     Func<int, FrameTime> position,

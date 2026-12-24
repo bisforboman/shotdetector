@@ -34,7 +34,8 @@ const string Usage = """
           --hash-lowpass <n>             hash: shrink frames to size*n pixels per side first (default 2)
       -f, --fade-bias <-1..1>            threshold: cut position between fade-out (-1) and fade-in (+1)
           --min-out-length <time>        threshold: ignore fade-outs shorter than this (default 0.1s; none with --compat 0.7.1)
-          --compat <0.7.3|0.7.2|0.7.1>   Which PySceneDetect release to reproduce (default 0.7.3; 0.7.1 is obsolete)
+          --compat <0.7.4|0.7.3|0.7.2|0.7.1>  Which PySceneDetect release to reproduce (default 0.7.4; 0.7.2 and
+                                         0.7.1 are obsolete)
           --frame-rate <fps>             Override the detected frame rate (scenedetect -f); also the
                                          rate of an image sequence such as frames/%04d.png (default 25)
           --ffmpeg-dir <dir>             Folder containing ffmpeg and ffprobe (default: found on PATH)
@@ -300,12 +301,13 @@ try
                 {
                     Compatibility = Next() switch
                     {
+                        "0.7.4" => PySceneDetectVersion.V0_7_4,
                         "0.7.3" => PySceneDetectVersion.V0_7_3,
+#pragma warning disable CS0618 // obsolete until the next major version removes them
                         "0.7.2" => PySceneDetectVersion.V0_7_2,
-#pragma warning disable CS0618 // obsolete until the next major version removes it
                         "0.7.1" => PySceneDetectVersion.V0_7_1,
 #pragma warning restore CS0618
-                        var v => throw new ArgumentException($"Unknown --compat version '{v}' (0.7.3, 0.7.2 or 0.7.1; 0.6.4 was dropped in 0.9.0)"),
+                        var v => throw new ArgumentException($"Unknown --compat version '{v}' (0.7.4, 0.7.3, 0.7.2 or 0.7.1; 0.6.4 was dropped in 0.9.0)"),
                     },
                 };
                 break;
@@ -988,7 +990,11 @@ DetectorSettings FromConfig(Config c, DetectorSettings d)
         Bins = Free("-b", "--bins") ? c.Int(section, "bins") : null,
         HashSize = Free("--hash-size") ? c.Int(section, "size") : null,
         HashLowpass = Free("--hash-lowpass") ? c.Int(section, "lowpass") : null,
-        FadeBias = Free("-f", "--fade-bias") ? c.Double(section, "fade-bias") : null,
+
+        // The file's fade-bias is a percentage (-100 to 100); before 0.7.4 scenedetect gave it to the detector undivided.
+        FadeBias = Free("-f", "--fade-bias") && c.Double(section, "fade-bias") is { } fb
+            ? options.Compatibility >= PySceneDetectVersion.V0_7_4 ? fb / 100 : fb
+            : null,
         MinOutLength = Free("--min-out-length") ? c.Get(section, "min-out-length") : null,
         AddLastScene = c.Bool(section, "add-last-scene"),
     };

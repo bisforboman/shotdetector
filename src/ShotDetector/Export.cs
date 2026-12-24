@@ -17,7 +17,7 @@ public sealed record SplitOptions
     /// <summary>x264 preset (<c>--preset</c>); default "veryfast", or "slow" with <see cref="HighQuality"/>.</summary>
     public string? Preset { get; init; }
 
-    /// <summary>ffmpeg arguments replacing the encoding ones, split on spaces (<c>--args</c>); <see cref="Copy"/> wins over these.</summary>
+    /// <summary>ffmpeg arguments replacing the encoding ones, split on spaces (<c>--args</c>; blank: none); <see cref="Copy"/> wins over these.</summary>
     public string? Args { get; init; }
 
     /// <summary>Stretch the first clip to the start of the video and the last to its end (<c>--expand</c>), for a time range.</summary>
@@ -39,7 +39,7 @@ public sealed record SplitOptions
             : Args is not null ? Args.Replace("\\\"", "\"")
             : $"-map 0:v:0 -map 0:a? -map 0:s? -c:v libx264 -preset {Preset ?? (HighQuality ? "slow" : "veryfast")} "
               + $"-crf {(RateFactor ?? (HighQuality ? 17 : 22)).ToString(CultureInfo.InvariantCulture)} -c:a aac";
-        return args.Split(' ');
+        return args.Split(' ', StringSplitOptions.RemoveEmptyEntries); // as scenedetect 0.7.4; an empty argument fails ffmpeg
     }
 }
 
@@ -210,7 +210,8 @@ public static partial class Export
     /// <see cref="ImageOptions"/>), named "{video}-Scene-{NNN}-{II}.jpg", in shot order. Frames are picked like
     /// scenedetect's _generate_timecode_list:
     /// the shot is split into equal segments; the first image is FrameMargin
-    /// frames in, the last that far from the end, the others mid-segment. Images are full size,
+    /// frames in, the last that far before the shot's last frame (before 0.7.4: before its end), the others mid-segment.
+    /// Images are full size,
     /// stretched to square pixels if needed.
     /// Same frames as scenedetect (by its frame positions), but encoded by ffmpeg at
     /// -q:v 2 rather than OpenCV at JPEG quality 95, so files are similar, not byte-identical
@@ -250,7 +251,7 @@ public static partial class Export
         var wanted = new List<(int Frame, string File)>();
 
         // scenedetect picks times and seeks to them.
-        double[][] times = ImageTimes(shots, video.Fps, counts, frameMargin);
+        double[][] times = ImageTimes(shots, video.Fps, counts, frameMargin, video.Compatibility);
         int[][] picked = times.Select(t => t.Select(video.FrameAt).ToArray()).ToArray();
         for (int i = 0; i < shots.Count; i++)
         {
@@ -264,7 +265,7 @@ public static partial class Export
                     ["IMAGE_NUMBER"] = (j + 1).ToString(imageFormat, CultureInfo.InvariantCulture),
                     ["FRAME_NUMBER"] = picked[i][j].ToString(CultureInfo.InvariantCulture),
                     ["TIMESTAMP_MS"] = ((long)(seconds * 1000)).ToString(CultureInfo.InvariantCulture),
-                    ["TIMECODE"] = FrameTime.FormatTimecode(seconds).Replace(':', ';'),
+                    ["TIMECODE"] = FrameTime.FromSeconds(seconds, video.Fps).Timecode().Replace(':', ';'),
                 }) + "." + io.Format;
                 string path = Path.Combine(outputDir, file);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -285,8 +286,7 @@ public static partial class Export
         try
         {
             string filterFile = Path.Combine(temp, "filter.txt");
-            File.WriteAllText(filterFile,
-                $"select='{SelectFrames(frames)}',{filter}");
+            File.WriteAllText(filterFile, SelectedFrames(frames, filter));
             VideoReader.Run(video.FfmpegExe,
                 ["-v", "error", "-nostdin", "-y", .. VideoReader.InputOptions(videoPath), .. VideoReader.MaxPixels,
                     .. VideoReader.IgnoreContainerCropping(video.FfmpegExe, cancellationToken), "-i", videoPath, "-map", "0:v:0", "-/vf", filterFile,
@@ -318,6 +318,14 @@ public static partial class Export
 
         return groups;
     }
+
+    /// <summary>
+    /// The filters that keep these frames, then <paramref name="filter"/>. The frames' times are spaced out: on variable
+    /// frame rate video neighbours can round to one tick of the encoder's time base (the average rate's), and on some runs
+    /// ffmpeg takes that one and the encoder refuses the second ("Invalid pts").
+    /// </summary>
+    internal static string SelectedFrames(ReadOnlySpan<int> frames, string filter) =>
+        $"select='{SelectFrames(frames)}',setpts=N*1000/TB,{filter}";
 
     /// <summary>
     /// ffmpeg's select expression for these frames: their eq(n,F) summed as a balanced tree. A chain of a+b+c... stops
@@ -386,13 +394,14 @@ public static partial class Export
     }
 
     /// <summary>Seconds of each shot's images: port of _generate_timecode_list.</summary>
-    internal static double[][] ImageTimes(IReadOnlyList<Shot> shots, Fps fps, int numImages, int frameMargin) =>
-        ImageTimes(shots, fps, [.. Enumerable.Repeat(numImages, shots.Count)], frameMargin);
+    internal static double[][] ImageTimes(IReadOnlyList<Shot> shots, Fps fps, int numImages, int frameMargin, PySceneDetectVersion compatibility) =>
+        ImageTimes(shots, fps, [.. Enumerable.Repeat(numImages, shots.Count)], frameMargin, compatibility);
 
     /// <summary>Seconds of each shot's images, <paramref name="counts"/>[i] for shot i: port of _generate_timecode_list.</summary>
-    internal static double[][] ImageTimes(IReadOnlyList<Shot> shots, Fps fps, int[] counts, int frameMargin)
+    internal static double[][] ImageTimes(IReadOnlyList<Shot> shots, Fps fps, int[] counts, int frameMargin, PySceneDetectVersion compatibility)
     {
-        double marginSecs = FrameTime.Frame(frameMargin, fps).Seconds;
+        double marginSecs = FrameTime.Frame(frameMargin, fps).Seconds, frameSecs = (double)fps.Den / fps.Num;
+        bool v074 = compatibility >= PySceneDetectVersion.V0_7_4;
         return shots.Select((shot, i) =>
         {
             int numImages = counts[i];
@@ -400,13 +409,18 @@ public static partial class Export
             if (duration <= 0)
                 return Enumerable.Repeat(start, numImages).ToArray();
             double segment = duration / numImages;
+
+            // From 0.7.4, no image past the shot's last frame (a frame before its exclusive end), and the last image's
+            // margin counts from there; a shot shorter than a frame (variable frame rate) keeps to its start.
+            double lastFrame = Math.Max(shot.End.Seconds - frameSecs, start);
             return Enumerable.Range(0, numImages).Select(j =>
             {
                 double segStart = start + j * segment, segEnd = start + (j + 1) * segment;
-                return numImages == 1 ? start + duration / 2.0
+                double t = numImages == 1 ? start + duration / 2.0
                     : j == 0 ? Math.Min(segStart + marginSecs, segEnd)
-                    : j == numImages - 1 ? Math.Max(segEnd - marginSecs, segStart)
+                    : j == numImages - 1 ? Math.Max((v074 ? lastFrame : segEnd) - marginSecs, segStart)
                     : (segStart + segEnd) / 2.0;
+                return v074 ? Math.Min(t, lastFrame) : t;
             }).ToArray();
         }).ToArray();
     }

@@ -37,6 +37,22 @@ public class CliTests(Clips clips) : IClassFixture<Clips>
         Assert.Contains("Scene", output, StringComparison.Ordinal);
     }
 
+    // scenedetect.cfg's fade-bias is a percentage, which scenedetect divides by 100 from 0.7.4 on (0.7.3 gave the detector
+    // the number as it stands). Black from frame 25 to 50; expected: both releases' cuts with the same file.
+    [Theory]
+    [InlineData("0.7.4", 38)]
+    [InlineData("0.7.3", 50)]
+    public void ConfigFadeBiasIsAPercentageFrom074(string compat, int cut)
+    {
+        string dir = Path.GetDirectoryName(clips.ThreeShots)!;
+        string fade = Path.Combine(dir, $"fade-{compat}.mp4"), config = Path.Combine(dir, $"fade-{compat}.cfg");
+        Clips.Run($"-v error -y -f lavfi -i color=white:s=160x120:r=25:d=3 -vf drawbox=c=black:t=fill:enable='between(n,25,49)' -c:v mpeg4 -q:v 5 {fade}");
+        File.WriteAllText(config, "[detect-threshold]\nfade-bias = 1\n");
+        var (exitCode, output, err) = Run("-i", fade, "--config", config, "-d", "threshold", "--compat", compat);
+        Assert.True(exitCode == 0, err);
+        Assert.Matches($@"\|\s+1\s+\|\s+1 \| 00:00:00.000 \|\s+{cut} \|", output);
+    }
+
     // --version prints the package's version (the library's: both take ShotDetectorVersion), without the "+commit".
     [Fact]
     public void VersionPrintsTheVersion()

@@ -8,7 +8,6 @@
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'oneBasedFrames: true'; Replace = 'oneBasedFrames: false'; Tests = 'RangeTests' }
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'endFrame is { } e && frameCount % stride == 0 && '; Replace = 'endFrame is { } e && '; Tests = 'RangeTests' }
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'if (o.FrameSkip > 0 && o.CollectStats)'; Replace = 'if (false)'; Tests = 'RangeTests' }
-        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'effective = (crop.Width + 1, crop.Height + 1);'; Replace = 'effective = (crop.Width, crop.Height);'; Tests = 'RangeTests' }
 
         # A container's clean aperture (MOV/MP4 'clap') is ignored, as OpenCV ignores it: ffmpeg's command line crops to it
         # from FFmpeg 7.1 unless told -apply_cropping codec (detection and save-images)
@@ -105,6 +104,23 @@
         @{ File = 'src/ShotDetector/Timeline.cs'; Find = 'nominal is { } rate ? (seconds * rate) + n[3] : '; Replace = ''; Tests = 'VideoTests.EdlCountsFramesAtTheNominalRateFrom073' }
         @{ File = 'src/ShotDetector/Timeline.cs'; Find = 'result.Video.Compatibility < PySceneDetectVersion.V0_7_3 ? 1980.0'; Replace = 'true ? 1980.0'; Tests = 'VideoTests.TimelineExportsPlaceTheCuts' }
         @{ File = 'src/ShotDetector/Timeline.cs'; Find = 'if (compatibility >= PySceneDetectVersion.V0_7_3 && path.Contains'; Replace = 'if (false && path.Contains'; Tests = 'ShotsTests.VideoNameOfAUrlIsItsPathsLastSegmentFrom073' }
+
+        # scenedetect 0.7.4: the downscale factor from the crop's own size, save-images' last image counted from the last
+        # frame and none past it, unusable weights refused, the config file's fade-bias a percentage, no empty split arguments
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'effective = o.Compatibility >= PySceneDetectVersion.V0_7_4 ? (crop.Width, crop.Height) : '; Replace = 'effective = '; Tests = 'RangeTests.CroppedDownscaleMatchesScenedetect' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = '? (crop.Width, crop.Height) : (crop.Width + 1, crop.Height + 1)'; Replace = '? (crop.Width, crop.Height) : (crop.Width, crop.Height)'; Tests = 'RangeTests.CroppedDownscaleMatchesScenedetect' }
+        @{ File = 'src/ShotDetector/Export.cs'; Find = '(v074 ? lastFrame : segEnd) - marginSecs'; Replace = 'segEnd - marginSecs'; Tests = 'ExportTests.ImageTimesMatchScenedetect' }
+        @{ File = 'src/ShotDetector/Export.cs'; Find = 'return v074 ? Math.Min(t, lastFrame) : t;'; Replace = 'return t;'; Tests = 'ExportTests.ImageTimesMatchScenedetect' }
+        @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'if (!lumaOnly && o.Compatibility >= PySceneDetectVersion.V0_7_4)'; Replace = 'if (false)'; Tests = 'VideoTests.WeightsMustBeUsableFrom074' }
+        @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'if (!lumaOnly && o.Compatibility >= PySceneDetectVersion.V0_7_4)'; Replace = 'if (o.Compatibility >= PySceneDetectVersion.V0_7_4)'; Tests = 'VideoTests.WeightsMustBeUsableFrom074' }
+        @{ File = 'src/ShotDetector.Cli/Program.cs'; Find = 'PySceneDetectVersion.V0_7_4 ? fb / 100 : fb'; Replace = 'PySceneDetectVersion.V0_7_4 ? fb : fb'; Tests = 'CliTests.ConfigFadeBiasIsAPercentageFrom074' }
+        @{ File = 'src/ShotDetector/Export.cs'; Find = 'args.Split('' '', StringSplitOptions.RemoveEmptyEntries)'; Replace = 'args.Split('' '')'; Tests = 'ExportTests.SplitArgumentsAreScenedetects' }
+
+        # save-images through the executable: neighbouring frames' times spaced out for the encoder (variable frame rate)
+        @{ File = 'src/ShotDetector/Export.cs'; Find = 'setpts=N*1000/TB,'; Replace = ''; Tests = 'ExportTests.SelectedFramesGetTimesOfTheirOwn' }
+
+        # save-images' $TIMECODE: the nearest frame's, not the picked time's
+        @{ File = 'src/ShotDetector/Export.cs'; Find = 'FrameTime.FromSeconds(seconds, video.Fps).Timecode()'; Replace = 'FrameTime.FormatTimecode(seconds)'; Tests = 'VideoTests.ImageNamesHaveTheNearestFramesTimecode' }
 
         # Hash detector: the same bits on every runtime (near-flat frames, whose DCT is noise around the median): the
         # defaults' cosine tables checked in (Math.Cos differs on browser-wasm), numpy's median of the two middle values
