@@ -126,10 +126,11 @@ come (no temporary file; in-process with FFmpeg's libraries, else piped into ffm
 analysed while it arrives, and a
 URL (`http`, `rtsp`, ...) or `Streaming = true` reads an input once, start to end, as a live feed. The
 CLI reads standard input with `-i -`. That works when the container's headers come first: mkv, webm, ts,
-mov, or an mp4 written with `-movflags +faststart`. An ordinary mp4 keeps them at the end, so it is copied to a
-temporary file first (deleted afterwards) and read as a file, with the same results as its path. Timestamps
-come from ffmpeg as frames arrive, the frame count isn't known up front and `StartTime` isn't available; the
-exports need a path.
+mov, or an mp4 written with `-movflags +faststart`. An ordinary mp4 keeps them at the end, so it is read as a
+file, with the same results as its path: in place when the `Stream` can seek (a `FileStream`, a `MemoryStream`, a
+seekable blob stream) and FFmpeg's libraries decode it, else copied to a temporary file first (deleted afterwards).
+An input read once gets its timestamps from ffmpeg as frames arrive, its frame count isn't known up front and
+`StartTime` isn't available. The exports need a path.
 
 All five scenedetect detectors are available: `DetectorKind.Adaptive`, `Content`, `Threshold`,
 `Histogram` and `Hash` (CLI `-d adaptive|content|threshold|hist|hash`), with scenedetect's defaults: its command

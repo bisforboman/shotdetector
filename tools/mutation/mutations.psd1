@@ -269,6 +269,10 @@
         # DetectionOptions.OnShot only listens: Auto still chunks a file for Detect (only DetectStreamAsync's channel reads sequentially)
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'o.ResolvedMode(streaming) == DetectionMode.Parallel'; Replace = 'o.ResolvedMode(onShot is not null) == DetectionMode.Parallel'; Tests = 'OnShotTests.FilePathInChunksTellsTheResultsShots' }
 
+        # An mp4 with its headers last from a Stream that can seek: read in place, from where the caller's stream was
+        @{ File = 'src/ShotDetector/ShotDetection.Decoded.cs'; Find = 'if (stream.CanSeek && VideoReader.ReadsInPlace(o))'; Replace = 'if (false)'; Tests = 'SeekableStreamTests' }
+        @{ File = 'src/ShotDetector/ShotDetection.Decoded.cs'; Find = 'long origin = stream.CanSeek ? stream.Position : 0;'; Replace = 'long origin = 0;'; Tests = 'SeekableStreamTests' }
+
         # Streamed input
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'if (o.StartTime is not null && video.Streaming)'; Replace = 'if (false)'; Tests = 'VideoTests' }
 

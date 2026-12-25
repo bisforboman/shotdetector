@@ -19,23 +19,23 @@ internal static unsafe class InProcessProbe
 {
     /// <summary>
     /// <c>ffprobe -select_streams v:0 -show_entries stream=...:stream_side_data=rotation:format=duration:packet=pts
-    /// -of default=nw=1</c>'s output (the entries VideoReader reads). With <c>streamPrefix</c>, a Stream's first bytes are
-    /// probed instead of the path (no packets).
+    /// -of default=nw=1</c>'s output (the entries VideoReader reads). With <c>stream</c>, that is probed
+    /// instead of the path: a Stream's first bytes (no packets), or all of one that can seek.
     /// </summary>
     public static string Properties(string path,
         string? libraryDirectory,
         bool packets = true,
         string[]? inputOptions = null,
-        byte[]? streamPrefix = null,
+        Stream? stream = null,
         CancellationToken cancellationToken = default)
     {
         var options = new ProbeOptions
         {
-            PacketTimestamps = packets && streamPrefix is null,
+            PacketTimestamps = packets,
             InputOptions = Options(inputOptions),
             CancellationToken = cancellationToken,
         };
-        var info = Probe(() => streamPrefix is null ? MediaProbe.Probe(path, options) : MediaProbe.Probe(new MemoryStream(streamPrefix), options), libraryDirectory);
+        var info = Probe(() => stream is null ? MediaProbe.Probe(path, options) : MediaProbe.Probe(stream, options), libraryDirectory);
         if (info.Video is not { } v)
             return ""; // no stream entries, as ffprobe prints none
         var sb = new StringBuilder();
@@ -76,16 +76,16 @@ internal static unsafe class InProcessProbe
 
     /// <summary>
     /// <see cref="Mpeg4Idct.UsesXvidIdct"/> from the video stream's codec tag, extradata and first packet (a probe that
-    /// reads up to that packet; with <paramref name="streamPrefix"/>, a Stream's first bytes); null without a packet.
+    /// reads up to that packet; from <paramref name="stream"/> when given); null without a packet.
     /// </summary>
     public static bool? XvidIdct(string path,
         string? libraryDirectory,
         string[]? inputOptions,
-        byte[]? streamPrefix,
+        Stream? stream,
         CancellationToken cancellationToken)
     {
         var options = new ProbeOptions { FirstVideoPacket = true, InputOptions = Options(inputOptions), CancellationToken = cancellationToken };
-        var info = Probe(() => streamPrefix is null ? MediaProbe.Probe(path, options) : MediaProbe.Probe(new MemoryStream(streamPrefix), options), libraryDirectory);
+        var info = Probe(() => stream is null ? MediaProbe.Probe(path, options) : MediaProbe.Probe(stream, options), libraryDirectory);
         return info.Video is { } v && info.FirstVideoPacket is { } packet
             ? Mpeg4Idct.UsesXvidIdct(info.Streams[v.Index].CodecTag, v.ExtraData.Span, packet.Span)
             : null;
@@ -94,19 +94,19 @@ internal static unsafe class InProcessProbe
     /// <summary>
     /// <c>ffprobe -select_streams v:0 -read_intervals %+#1 -show_entries frame=chroma_location,color_space,color_range</c>'s
     /// output (VideoReader.FrameTagsArgs): the first decoded frame's, with ffprobe's names; with
-    /// <paramref name="streamPrefix"/>, from a Stream's first bytes. Empty when no frame decodes.
+    /// <paramref name="stream"/>, from that. Empty when no frame decodes.
     /// </summary>
     public static string FrameTags(string path,
         string? libraryDirectory,
         string[]? inputOptions,
-        byte[]? streamPrefix,
+        Stream? stream,
         CancellationToken cancellationToken)
     {
         InProcess.Load(libraryDirectory);
         try
         {
             var options = new FrameDecoderOptions { InputOptions = Options(inputOptions), CancellationToken = cancellationToken };
-            using var decoder = streamPrefix is null ? new FrameDecoder(path, options) : new FrameDecoder(new MemoryStream(streamPrefix), options);
+            using var decoder = stream is null ? new FrameDecoder(path, options) : new FrameDecoder(stream, options);
             return decoder.Next()
                 ? $"chroma_location={decoder.ChromaLocation ?? "unspecified"}\ncolor_space={decoder.ColorSpace ?? "unknown"}\ncolor_range={decoder.ColorRange ?? "unknown"}\n"
                 : "";
@@ -139,13 +139,15 @@ internal static unsafe class InProcessProbe
     public static List<long> FrameTimestamps(string path,
         string? libraryDirectory,
         string[]? inputOptions = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Stream? stream = null)
     {
         var result = new List<long>();
         try
         {
             InProcess.Load(libraryDirectory);
-            using var decoder = new FrameDecoder(path, new FrameDecoderOptions { InputOptions = Options(inputOptions), CancellationToken = cancellationToken });
+            var options = new FrameDecoderOptions { InputOptions = Options(inputOptions), CancellationToken = cancellationToken };
+            using var decoder = stream is null ? new FrameDecoder(path, options) : new FrameDecoder(stream, options);
             while (decoder.Next())
             {
                 cancellationToken.ThrowIfCancellationRequested();

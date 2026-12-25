@@ -187,7 +187,7 @@ internal sealed partial class VideoReader
     /// (in-process when the libraries load, else one ffprobe call: for a URL, another request), as detection doesn't
     /// need it.
     /// </summary>
-    public IReadOnlyList<StreamInfo>? Streams => _stream is not null || _frames is not null
+    public IReadOnlyList<StreamInfo>? Streams => _stream is not null || _source is not null || _frames is not null
         ? null
         : _streams ??= _probesInProcess ? InProcessProbe.Streams(_path, _ffmpegDirectory, _inputOptions, _cancellationToken) : FfprobeStreams();
 
@@ -283,15 +283,17 @@ internal sealed partial class VideoReader
     /// <summary>The ffmpeg executable used (see <see cref="DetectionOptions.FfmpegDirectory"/>).</summary>
     internal string FfmpegExe { get; }
 
-    readonly string _path;             // file path or URL; "pipe:0" for a Stream
-    readonly Stream? _stream;
+    string _path;                      // file path or URL; "pipe:0" for a Stream; the copy of one that was read in place
+    readonly Stream? _stream;          // a Stream read once
+    readonly SeekableSource? _source;  // a Stream that can seek, read as a file
+    bool _sourceSpilled;               // _source is read from its temporary file (_path) from here on
     readonly byte[] _prefix = [];      // what was read from _stream to probe it; fed to ffmpeg first
     readonly bool _ffmpegResize;
     readonly bool _deinterlace;        // DeinterlaceMode.On, or Auto with an interlaced stream
     readonly int? _decodeThreads;
     readonly int _frameBuffers;
     readonly int? _convertThreads;
-    readonly string[] _inputOptions;   // ffmpeg/ffprobe options for the input (an image sequence's rate)
+    string[] _inputOptions;            // ffmpeg/ffprobe options for the input (an image sequence's rate)
     readonly bool _fullFrames;         // tests: the full-frame pipeline instead of the sampled one
     readonly bool _alwaysBt601;        // BT.601 whatever the tags, as OpenCV 5.0's Windows wheel
     readonly VideoDecoder _decoder;
@@ -472,13 +474,49 @@ internal sealed partial class VideoReader
     {
     }
 
+    /// <summary>
+    /// A Stream that can seek, read in place with FFmpeg's libraries exactly as a file is (<see cref="ReadsInPlace"/>):
+    /// every packet's timestamp first, seeks, and no <see cref="Streaming"/>.
+    /// </summary>
+    internal VideoReader(SeekableSource source, DetectionOptions options, CancellationToken cancellationToken)
+        : this(SeekableSource.Name, null, options, cancellationToken, source: source)
+    {
+    }
+
+    /// <summary>
+    /// Whether these options read a Stream that can seek in place: FFmpeg's libraries probe and decode it. The executable
+    /// reads a Stream from a pipe, which can't seek.
+    /// </summary>
+    internal static bool ReadsInPlace(DetectionOptions o) => !o.Streaming && !o.AlwaysBt601
+        && (o.Decoder == VideoDecoder.InProcess || (o.Decoder == VideoDecoder.Auto && InProcess.CanLoad(o.FfmpegDirectory)));
+
+    /// <summary>The Stream this reads in place; null for any other input, and once it was copied for the executable.</summary>
+    internal SeekableSource? InPlace => _sourceSpilled ? null : _source;
+
+    /// <summary>What a probe in-process reads instead of <see cref="_path"/>: a Stream's first bytes, or the one read in place.</summary>
+    Stream? ProbedStream() => InPlace?.Open() ?? (_stream is null ? null : new MemoryStream(_prefix));
+
+    /// <summary>
+    /// The executable decodes after all (a codec the libraries lack, say): what was read in place goes to a temporary file,
+    /// which <see cref="SeekableSource"/> deletes, and is that file from here on.
+    /// </summary>
+    void SpillInPlace(CancellationToken cancellationToken)
+    {
+        if (InPlace is not { } source)
+            return;
+        _path = source.Spill(cancellationToken);
+        _inputOptions = InputOptions(_path);
+        _sourceSpilled = true;
+    }
+
     VideoReader(string path,
         Stream? video,
         DetectionOptions? options,
         CancellationToken cancellationToken,
         bool headersOnly = false,
         byte[]? prefix = null,
-        ProbeResult? probed = null)
+        ProbeResult? probed = null,
+        SeekableSource? source = null)
     {
         var o = options ?? new DetectionOptions();
         var compatibility = o.Compatibility;
@@ -489,6 +527,7 @@ internal sealed partial class VideoReader
         _freezeDetect = o.FreezeDetect;
         _path = path;
         _stream = video;
+        _source = source;
         _decoding = new Decoding(this);
         _ffmpegResize = o.FfmpegResize;
         _decodeThreads = o.DecodeThreads;
@@ -510,7 +549,7 @@ internal sealed partial class VideoReader
         Fps? frameRate = o.FrameRate is not { } fr ? null
             : fr <= 0 ? throw new ArgumentException("FrameRate must be positive.")
             : Fps.FromFloat(fr);
-        _inputOptions = video is not null ? StreamInputOptions
+        _inputOptions = video is not null || source is not null ? StreamInputOptions
             : frameRate is { } r && IsImageSequencePattern(path) && !IsUrl(path) ? ["-framerate", $"{r.Num}/{r.Den}", .. InputOptions(path)]
             : InputOptions(path);
 
@@ -565,12 +604,26 @@ internal sealed partial class VideoReader
             _prefix = prefix ?? ReadPrefix(video, o.ProbeBytes, cancellationToken);
             try
             {
-                text = InProcessProbe.Properties(path, _ffmpegDirectory, packets: false, streamPrefix: _prefix);
+                text = InProcessProbe.Properties(path, _ffmpegDirectory, packets: false, stream: ProbedStream());
             }
             catch (ShotDetectionException e)
             {
                 throw Failed(e.Reason, e.Message, e);
             }
+        }
+        else if (source is not null)
+        {
+            try
+            {
+                text = InProcessProbe.Properties(path, _ffmpegDirectory, packets: true, _inputOptions, ProbedStream(), cancellationToken);
+            }
+            catch (Exception e) when (e is ShotDetectionException or FrameReader.FrameReaderException)
+            {
+                source.ThrowIfFailed(); // the stream's own error, where that is why
+                throw;
+            }
+
+            source.ThrowIfFailed();
         }
         else if (_probesInProcess)
         {
@@ -660,7 +713,7 @@ internal sealed partial class VideoReader
         // with its own and never does (a 4K 10-bit first frame, or a live URL's, isn't waited for).
         bool wantsTags = !headersOnly && (_yuv420 is not null || _pixelFormat is not ("yuv420p" or "yuvj420p"));
         _frameTags = probed is not null ? probed.FrameTags
-            : wantsTags ? new Lazy<string?>(() => FrameTags(path, ffprobe, cancellationToken))
+            : wantsTags ? new Lazy<string?>(() => FrameTags(_path, ffprobe, cancellationToken))
             : null;
         _colours = new Lazy<Colours>(() => ReadColours(stream));
         FieldOrder = stream.GetValueOrDefault("field_order") switch
@@ -734,7 +787,7 @@ internal sealed partial class VideoReader
 
         _onFrameTimestamps?.Invoke();
         _knownPts = [.. _probesInProcess
-            ? InProcessProbe.FrameTimestamps(_path, _ffmpegDirectory, _inputOptions, cancellationToken)
+            ? InProcessProbe.FrameTimestamps(_path, _ffmpegDirectory, _inputOptions, cancellationToken, ProbedStream())
             : FrameTimestamps(_ffprobe, _path, _inputOptions, cancellationToken)];
         _startsOver = StartsOver(_knownPts);
         _ptsPending = false;
@@ -985,7 +1038,7 @@ internal sealed partial class VideoReader
         try
         {
             return _probesInProcess
-                ? InProcessProbe.XvidIdct(path, _ffmpegDirectory, _inputOptions, prefix, cancellationToken)
+                ? InProcessProbe.XvidIdct(path, _ffmpegDirectory, _inputOptions, ProbedStream(), cancellationToken)
                 : XvidIdct(Run(ffprobe, XvidIdctArgs(path, _inputOptions), cancellationToken, stdin: prefix));
         }
         catch (Exception e) when (e is ShotDetectionException or FrameReader.FrameReaderException)
@@ -1005,7 +1058,7 @@ internal sealed partial class VideoReader
         try
         {
             return _probesInProcess
-                ? InProcessProbe.FrameTags(path, _ffmpegDirectory, _inputOptions, prefix, cancellationToken)
+                ? InProcessProbe.FrameTags(path, _ffmpegDirectory, _inputOptions, ProbedStream(), cancellationToken)
                 : Run(ffprobe, FrameTagsArgs(path, _inputOptions), cancellationToken, stdin: prefix);
         }
         catch (Exception e) when (e is ShotDetectionException or FrameReader.FrameReaderException)
@@ -1690,6 +1743,8 @@ internal sealed partial class VideoReader
                 yield break;
             _inProcessGaveNothing = true;
         }
+
+        SpillInPlace(cancellationToken);
 
         // The executable: every frame's timestamp first (MPEG-PS's from the decoding pass), except MPEG-PS read from the
         // start, which runs that pass alongside the read and labels each frame from its timestamps so far
