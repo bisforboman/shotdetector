@@ -128,7 +128,7 @@ public class InterlacedTests
             Clip(clip, "yuv420p", 240, "setfield=tff", "");
             foreach (var (name, paths) in Paths("yuv420p"))
             {
-                var options = paths with { Deinterlace = DeinterlaceMode.On };
+                var options = paths with { Deinterlace = DeinterlaceMode.On, Yadif = paths.Yuv420Converter is null ? null : new Yadif() };
                 Assert.True(Hashes(new VideoReader(clip, options)).SequenceEqual(Hashes(new VideoReader(clip, options with { Compatibility = PySceneDetectVersion.V0_7_3 }))), name);
             }
         }
@@ -181,6 +181,10 @@ public class InterlacedTests
             Assert.NotEqual(Stats(false, options), Stats(true, options));
             var older = options with { Compatibility = PySceneDetectVersion.V0_7_3 };
             Assert.Equal(Stats(false, older), Stats(true, older));
+
+            // Deinterlaced, the frames keep their flag and are converted whole all the same.
+            var yadif = options with { Deinterlace = DeinterlaceMode.On, Yadif = new Yadif() };
+            Assert.Equal(Stats(true, yadif with { Compatibility = PySceneDetectVersion.V0_7_3 }), Stats(true, yadif));
 
             if (format == "yuv420p")
             {

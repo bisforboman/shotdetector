@@ -596,7 +596,7 @@
         # Frames flagged interlaced, field by field as OpenCV 5.1 (FFmpeg 9's swscale), from the 0.7.4 mode, unless
         # deinterlaced; each frame by its own flag; not 4:2:0 of 4n + 2 rows, whose bottom field lacks a chroma row
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;'; Replace = '!deinterlaced;'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
-        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;'; Replace = 'compatibility >= PySceneDetectVersion.V0_7_4;'; Tests = 'InterlacedTests.DeinterlacedFramesAreProgressive' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;'; Replace = 'compatibility >= PySceneDetectVersion.V0_7_4;'; Tests = 'InterlacedTests.FramesFromTheCaller' }
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = '? ":interl=-1" : ""'; Replace = '? "" : ""'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'return bottom > 0 && 2 * ((bottom + rows) >> shift) <= (height + rows) >> shift;'; Replace = 'return bottom > 0;'; Tests = 'InterlacedTests.WhetherTheFieldsHaveTheirChromaRows' }
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'Interlaced = InterlacedField(line) ?? previous.Interlaced,'; Replace = 'Interlaced = false,'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
