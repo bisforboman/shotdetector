@@ -146,8 +146,8 @@ internal static unsafe class InProcessProbe
         try
         {
             InProcess.Load(libraryDirectory);
-            var options = new FrameDecoderOptions { InputOptions = Options(inputOptions), CancellationToken = cancellationToken };
-            using var decoder = stream is null ? new FrameDecoder(path, options) : new FrameDecoder(stream, options);
+            var decoding = new FrameDecoderOptions { InputOptions = Options(inputOptions), CancellationToken = cancellationToken };
+            using var decoder = stream is null ? new FrameDecoder(path, decoding) : new FrameDecoder(stream, decoding);
             while (decoder.Next())
             {
                 cancellationToken.ThrowIfCancellationRequested();
