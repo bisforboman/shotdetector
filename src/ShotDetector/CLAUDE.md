@@ -51,5 +51,7 @@ Read with the library's decoding code (`VideoReader*.cs`, `ShotDetection*.cs`, `
   (`SampledFramesAreTheFullFramesResized`); `DetectionOptions.FullFrames` (internal) brings the old path back.
 - Streamed input needs the container headers first (mkv/webm/ts/mov or faststart mp4); ffmpeg reports a non-faststart
   mp4 on a pipe as "moov atom not found" or, when the whole file fit the probe prefix, "partial file". ShotDetection
-  spills those to a temp file first (`VideoReader.HeadersLast`: mdat before moov in the first bytes).
+  reads those as files (`VideoReader.HeadersLast`: mdat before moov in the first bytes): in place when the Stream can
+  seek and the libraries decode it (`SeekableSource`, a view with its own position per probe and decoder), else spilled to
+  a temp file first, as it also is when the executable takes over (`VideoReader.SpillInPlace`).
 - Windows named pipe path is `\\.\pipe\…`; stdout's 4 KB pipe is far slower. Kill ffmpeg race-free (`Kill` helper).

@@ -269,6 +269,10 @@
         # DetectionOptions.OnShot only listens: Auto still chunks a file for Detect (only DetectStreamAsync's channel reads sequentially)
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'o.ResolvedMode(streaming) == DetectionMode.Parallel'; Replace = 'o.ResolvedMode(onShot is not null) == DetectionMode.Parallel'; Tests = 'OnShotTests.FilePathInChunksTellsTheResultsShots' }
 
+        # An mp4 with its headers last from a Stream that can seek: read in place, from where the caller's stream was
+        @{ File = 'src/ShotDetector/ShotDetection.Decoded.cs'; Find = 'if (stream.CanSeek && VideoReader.ReadsInPlace(o))'; Replace = 'if (false)'; Tests = 'SeekableStreamTests' }
+        @{ File = 'src/ShotDetector/ShotDetection.Decoded.cs'; Find = 'long origin = stream.CanSeek ? stream.Position : 0;'; Replace = 'long origin = 0;'; Tests = 'SeekableStreamTests' }
+
         # Streamed input
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'if (o.StartTime is not null && video.Streaming)'; Replace = 'if (false)'; Tests = 'VideoTests' }
 
@@ -406,8 +410,8 @@
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'cancellationToken.ThrowIfCancellationRequested(); // before each frame is pulled'; Replace = '// mutated'; Tests = 'FrameSourceAsyncTests.SynchronousDetectCancelsBeforeEachPull' }
         # The decoding pass for per-frame timestamps (MPEG-PS packets without a pts) stops when cancelled (issue #523):
         # FrameReader's interrupt callback ends a read that waits, and VideoReader hands the pass its token
-        @{ File = 'src/ShotDetector/InProcessProbe.cs'; Find = 'InputOptions = Options(inputOptions), CancellationToken = cancellationToken });'; Replace = 'InputOptions = Options(inputOptions) });'; Tests = 'FrameTimestampsTests.InProcessStopsAtAStalledRead' }
-        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'InProcessProbe.FrameTimestamps(_path, _ffmpegDirectory, _inputOptions, cancellationToken)'; Replace = 'InProcessProbe.FrameTimestamps(_path, _ffmpegDirectory, _inputOptions)'; Tests = 'FrameTimestampsTests.CancellingDetectionStopsThePass' }
+        @{ File = 'src/ShotDetector/InProcessProbe.cs'; Find = 'var decoding = new FrameDecoderOptions { InputOptions = Options(inputOptions), CancellationToken = cancellationToken };'; Replace = 'var decoding = new FrameDecoderOptions { InputOptions = Options(inputOptions) };'; Tests = 'FrameTimestampsTests.InProcessStopsAtAStalledRead' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'InProcessProbe.FrameTimestamps(_path, _ffmpegDirectory, _inputOptions, cancellationToken, ProbedStream())'; Replace = 'InProcessProbe.FrameTimestamps(_path, _ffmpegDirectory, _inputOptions, stream: ProbedStream())'; Tests = 'FrameTimestampsTests.CancellingDetectionStopsThePass' }
         # In-process, MPEG-PS's timestamps come with the frames (no pass first): looked up over those so far, the pass's
         # once the answer depends on frames to come; the first shot's start taken with the first frame; not deinterlaced
         # (yadif's frames carry other times); only a read that reached the end makes them the whole list

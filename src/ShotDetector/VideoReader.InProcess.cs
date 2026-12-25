@@ -333,8 +333,9 @@ internal sealed partial class VideoReader
                     // Rotated as OpenCV rotates (FrameWriter): by the display matrix's angle alone, after converting.
                     Autorotate = false,
                 };
-                using var decoder = _stream is null
-                    ? new FrameReader.FrameDecoder(_path, decoderOptions)
+                InPlace?.ThrowIfFailed();
+                using var decoder = InPlace is { } source ? new FrameReader.FrameDecoder(source.Open(), decoderOptions)
+                    : _stream is null ? new FrameReader.FrameDecoder(_path, decoderOptions)
                     : new FrameReader.FrameDecoder(new PrefixedStream(_prefix, _stream), decoderOptions);
                 using var writer = convertApart ? null : new FrameWriter(decoder, _codedSize, Turn);
                 timeBase = decoder.TimeBase.Value;
@@ -431,6 +432,7 @@ internal sealed partial class VideoReader
             }
             catch (FrameReader.FrameReaderException e)
             {
+                InPlace?.ThrowIfFailed(); // the stream's own error, where that is why
                 throw InProcess.Map(e, _ffmpegDirectory);
             }
             finally

@@ -844,8 +844,9 @@ public static partial class ShotDetection
     /// <summary>
     /// As <see cref="Detect(string, DetectionOptions?, CancellationToken)"/>, reading the video's bytes
     /// from <paramref name="video"/> (in-process with FFmpeg's libraries, else piped into ffmpeg; no temporary file) when the container headers come
-    /// first: mkv, webm, ts, mov, or an mp4 written with "faststart". An mp4 with its headers last is copied to a
-    /// temporary file first, deleted afterwards, and read as a file.
+    /// first: mkv, webm, ts, mov, or an mp4 written with "faststart". An mp4 with its headers last is read as a
+    /// file: in place when <paramref name="video"/> can seek and FFmpeg's libraries decode it (from its current position;
+    /// don't use it until the detection ends), else from a temporary copy, deleted afterwards.
     /// </summary>
     public static DetectionResult Detect(Stream video, DetectionOptions? options = null, CancellationToken cancellationToken = default) =>
         Run(new DecodedInput(null, video), options, onShot: null, cancellationToken);
@@ -1366,7 +1367,7 @@ public static partial class ShotDetection
         string? videoPath = decoded?.Path;
         CheckOptions(o, videoPath is not null || frames is not null);
 
-        // A spilled Stream's temporary file is deleted at the end.
+        // A Stream's temporary file, if it needed one, is deleted at the end.
         using var input = decoded;
         var video = frames is not null ? frames(o) : decoded!.Open(o, cancellationToken);
 
