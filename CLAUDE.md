@@ -148,8 +148,8 @@ never at the cost of a differing result. Anywhere we deliberately differ is docu
   CI's `line-endings` job fails a PR in which more than 20 of a file's lines changed only their ending; for a
   conversion on purpose, label the PR `line-endings` before pushing (CI reads labels when a run starts).
 - Where OpenCV itself varies (FFmpeg 8 ignoring `in_color_matrix`, 5.0's BT.601 on Windows and black interlaced
-  frames, 5.1's field-by-field 4:2:0, ARM's KleidiCV and IDCTs; x86 Linux is the reference): README, "Where this differs from PySceneDetect",
-  and docs/decisions/ on colour (2026-10-02), interlacing (2026-10-08), ARM (2026-10-13, 2026-10-17) and the IDCTs.
+  frames, 5.1's field-by-field conversion of interlaced ones, ARM's KleidiCV and IDCTs; x86 Linux is the reference): README, "Where this differs from PySceneDetect",
+  and docs/decisions/ on colour (2026-10-02), interlacing (2026-10-08, 2026-12-25), ARM (2026-10-13, 2026-10-17) and the IDCTs.
 - SIMD on ARM pays only with work per vector (the edge suppression won, a one-pixel-per-vector resize pass lost:
   docs/backlog-done.md). Time an ARM path on CI's ARM runners (`compare.yml`) before keeping it.
 - Experiments: a Linux-only one goes on a throwaway `debug/**` branch with a push-triggered workflow (its files outside

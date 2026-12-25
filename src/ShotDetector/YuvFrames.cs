@@ -177,7 +177,10 @@ public readonly record struct YuvFrame(ReadOnlyMemory<byte> Y, int YStride, Read
     /// <summary>
     /// Whether the frame is flagged interlaced (FFmpeg's AV_FRAME_FLAG_INTERLACED, ffprobe's interlaced_frame). With
     /// <see cref="TopFieldFirst"/>, the field order yadif takes for the frame when deinterlacing
-    /// (<see cref="DetectionOptions.Deinterlace"/>): top first unless flagged interlaced and not top field first.
+    /// (<see cref="DetectionOptions.Deinterlace"/>): top first unless flagged interlaced and not top field first. Not
+    /// deinterlaced, <see cref="PySceneDetectVersion.V0_7_4"/> converts such a frame field by field, as a file's, which needs a
+    /// converter that can (<see cref="IYuvInterlacedConverter"/>: FastYuv's); another's refuses the frame
+    /// (<see cref="ShotDetectionException"/>, <see cref="ShotDetectionError.InvalidInput"/>).
     /// </summary>
     public bool Interlaced { get; init; }
 

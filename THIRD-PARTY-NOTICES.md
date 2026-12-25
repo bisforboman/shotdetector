@@ -93,8 +93,8 @@ https://ffmpeg.org, license: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.
 
 ## FFmpeg libraries (GNU LGPL 2.1 or later), FrameReader.Native.<rid> and the shotdetect CLI
 
-libavcodec, libavformat, libavutil, libswscale, libswresample and libavfilter (yadif, fps, aspectralstats and the audio filters listed in the Native README only) from FFmpeg 8.1.3
-(https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz), built with FrameReader's `tools/native/build-ffmpeg.sh`
+libavcodec, libavformat, libavutil, libswscale, libswresample and libavfilter (yadif, fps, aspectralstats and the audio filters listed in the Native README only) from FFmpeg 8.1.4
+(https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz), built with FrameReader's `tools/native/build-ffmpeg.sh`
 (github.com/bisforboman/FrameReader) for decoding plus
 the AAC, MP3 and PCM encoders, the image encoders (PNG, JPEG, WebP), FrameReader's test encoders and common
 muxers: no other video encoders, devices or GPL parts, and only the http(s)
@@ -105,7 +105,7 @@ https://ffmpeg.org/legal.html
 
 ## dav1d (BSD 2-Clause), FrameReader.Native.<rid> and the shotdetect CLI
 
-dav1d 1.5.4 (https://code.videolan.org/videolan/dav1d), linked into libavcodec as FFmpeg's AV1 decoder.
+dav1d 1.5.5 (https://code.videolan.org/videolan/dav1d), linked into libavcodec as FFmpeg's AV1 decoder.
 
 ```
 Copyright © 2018-2019, VideoLAN and dav1d authors
@@ -186,7 +186,7 @@ Adler. Provided 'as-is', without any express or implied warranty; see https://zl
 
 ## OpenSSL (Apache License 2.0), FrameReader.Native.<rid> and the shotdetect CLI on Linux
 
-OpenSSL 3.5.9 (https://openssl-library.org), linked into FFmpeg's libraries on Linux for https (Windows and macOS use
-the system's TLS). Built from https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz
+OpenSSL 3.5.10 (https://openssl-library.org), linked into FFmpeg's libraries on Linux for https (Windows and macOS use
+the system's TLS). Built from https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
 (SHA-256 in `configure.txt`); the licence is `COPYING.openssl` in those packages and archives, and
 https://www.apache.org/licenses/LICENSE-2.0.

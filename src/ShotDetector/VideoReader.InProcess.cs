@@ -81,16 +81,17 @@ internal sealed partial class VideoReader
         ? YuvRowsRead(resizer, chromaRows, _codedSize.W, _codedSize.H, Pipeline == FramePipeline.Yuv422Sampled, Turn, CropRegion.X, CropRegion.Y)
         : null;
 
-    /// <summary>A decoded frame's colour tags as the decoder names them (null: unspecified).</summary>
-    internal readonly record struct FrameColourTags(string? ColorSpace, string? ColorRange, string? ChromaLocation)
+    /// <summary>A decoded frame's colour tags as the decoder names them (null: unspecified), and whether it is flagged interlaced.</summary>
+    internal readonly record struct FrameColourTags(string? ColorSpace, string? ColorRange, string? ChromaLocation, bool Interlaced = false)
     {
         /// <summary>The decoder's current frame's.</summary>
-        public static FrameColourTags Of(FrameReader.FrameDecoder decoder) => new(decoder.ColorSpace, decoder.ColorRange, decoder.ChromaLocation);
+        public static FrameColourTags Of(FrameReader.FrameDecoder decoder) =>
+            new(decoder.ColorSpace, decoder.ColorRange, decoder.ChromaLocation, decoder.Interlaced);
     }
 
     /// <summary>
-    /// FastYuv's conversion for each frame, from the frame's own colour matrix, range and (10-bit) chroma siting, as
-    /// OpenCV's sws_scale_frame converts each frame with its own: one converter per set of colours, with the decoded rows
+    /// FastYuv's conversion for each frame, from the frame's own colour matrix, range and (10-bit) chroma siting, and
+    /// whether it is interlaced, as OpenCV's sws_scale_frame converts each frame with its own: one converter per set of colours, with the decoded rows
     /// it reads in-process (a 10-bit vertical chroma filter reads other rows for another siting; no
     /// <paramref name="resizer"/>, no rows: the executable's pipe carries whole frames). A frame with the previous frame's
     /// tags takes its conversion at once (the common case: tags that never change). Used by one thread at a time.
@@ -109,7 +110,7 @@ internal sealed partial class VideoReader
         {
             if (tags == _lastTags)
                 return _last;
-            var colour = reader.ColourOf(tags.ColorSpace, tags.ColorRange, tags.ChromaLocation);
+            var colour = reader.ColourOf(tags.ColorSpace, tags.ColorRange, tags.ChromaLocation, tags.Interlaced);
             if (!_byColour.TryGetValue(colour, out var conversion))
             {
                 // The video's own colours (the first frame's): its conversion and rows as the pipeline was set up with.
@@ -288,7 +289,7 @@ internal sealed partial class VideoReader
             bool ended = false;
             try
             {
-                using var writer = new FrameWriter(null, _codedSize, Turn);
+                using var writer = new FrameWriter(null, _codedSize, Turn, _byField);
                 foreach (var (frame, pts, tags, timestamp) in handoff.GetConsumingEnumerable(stop.Token))
                 {
                     using (frame)
@@ -337,7 +338,7 @@ internal sealed partial class VideoReader
                 using var decoder = InPlace is { } source ? new FrameReader.FrameDecoder(source.Open(), decoderOptions)
                     : _stream is null ? new FrameReader.FrameDecoder(_path, decoderOptions)
                     : new FrameReader.FrameDecoder(new PrefixedStream(_prefix, _stream), decoderOptions);
-                using var writer = convertApart ? null : new FrameWriter(decoder, _codedSize, Turn);
+                using var writer = convertApart ? null : new FrameWriter(decoder, _codedSize, Turn, _byField);
                 timeBase = decoder.TimeBase.Value;
 
                 // Streamed: times from the stream's start, as ffmpeg gives them without -copyts.

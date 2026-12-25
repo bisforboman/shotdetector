@@ -11,12 +11,16 @@ namespace ShotDetector;
 /// OpenCV's cv::rotate do. Every frame is converted at <paramref name="size"/>, the stream's size from its headers
 /// (OpenCV's buffer, as the executable's scale=): a frame of another size is scaled to it in the same conversion.
 /// Without a decoder (null), it writes <see cref="Frame"/>, a frame taken from one (<see cref="FrameDecoder.TakeFrame"/>):
-/// the same bytes, on another thread than the decoding one.
+/// the same bytes, on another thread than the decoding one. With <paramref name="byField"/>, frames flagged interlaced
+/// are converted field by field, as the executable's scale=interl=-1 (<see cref="VideoReader.ConvertsByField"/>).
 /// </summary>
-internal sealed unsafe class FrameWriter(FrameDecoder? decoder, (int Width, int Height) size, int turn = 0) : IDisposable
+internal sealed unsafe class FrameWriter(FrameDecoder? decoder, (int Width, int Height) size, int turn = 0, bool byField = false) : IDisposable
 {
     readonly FrameDecoder? _d = decoder;
-    readonly BgrConverter _bgr = decoder is null ? new() { Size = size } : new(decoder) { Size = size };
+    readonly BgrConverter _progressive = decoder is null ? new() { Size = size } : new(decoder) { Size = size };
+    readonly BgrConverter? _fields = !byField ? null
+        : decoder is null ? new() { Size = size, InterlacedByField = true } : new(decoder) { Size = size, InterlacedByField = true };
+
     readonly int _turn = turn;
     byte[] _turned = [];
     SwsContext* _toSize;
@@ -38,11 +42,14 @@ internal sealed unsafe class FrameWriter(FrameDecoder? decoder, (int Width, int 
 
     FrameDecoder Decoder => _d ?? throw new InvalidOperationException("No decoder: set Frame.");
 
+    /// <summary>The current frame's converter: field by field where that is asked for and the frame's fields have all their chroma rows.</summary>
+    BgrConverter Bgr => _fields is { } fields && VideoReader.FieldsFit(PixelFormat, Height) ? fields : _progressive;
+
     /// <summary>The whole frame converted (not turned).</summary>
-    ReadOnlySpan<byte> Convert(out int stride) => Frame is { } f ? _bgr.Convert(f, out stride) : _bgr.Convert(out stride);
+    ReadOnlySpan<byte> Convert(out int stride) => Frame is { } f ? Bgr.Convert(f, out stride) : Bgr.Convert(out stride);
 
     /// <summary>Only the slices holding <paramref name="rows"/> converted (not turned).</summary>
-    ReadOnlySpan<byte> Convert(int[] rows, out int stride) => Frame is { } f ? _bgr.Convert(f, rows, out stride) : _bgr.Convert(rows, out stride);
+    ReadOnlySpan<byte> Convert(int[] rows, out int stride) => Frame is { } f ? Bgr.Convert(f, rows, out stride) : Bgr.Convert(rows, out stride);
 
     /// <summary>The whole converted frame, turned: its bytes and row stride.</summary>
     ReadOnlySpan<byte> Converted(out int stride)
@@ -193,6 +200,7 @@ internal sealed unsafe class FrameWriter(FrameDecoder? decoder, (int Width, int 
             _toSize = null;
         }
 
-        _bgr.Dispose();
+        _progressive.Dispose();
+        _fields?.Dispose();
     }
 }

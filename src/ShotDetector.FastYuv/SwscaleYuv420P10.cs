@@ -28,6 +28,10 @@ namespace ShotDetector.FastYuv;
 /// one shifts by 9, so 8-bit samples widened to 10 (times 4) give the same 15-bit rows, and the same code runs on them.
 /// 4:2:2 has a chroma row for every row, so its vertical filters have one tap, and swscale outputs with yuv2bgr24_1
 /// (YSCALEYUV2RGB1: each sample's 15 bits shifted by 4, no rounder; the last two rows yuv2rgb_1_c_template's tables).
+///
+/// Interlaced frames (<see cref="IYuvInterlacedConverter"/>) are converted a field at a time, each a picture of its own
+/// (libswscale/graph.c, get_field and get_chroma_pos): its vertical filter reads its own chroma rows, from where they sit
+/// for that field, and its last two rows take the C output. One plan holds both fields' filters, row by row.
 /// </summary>
 internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvFrameConverter, IYuvChromaRows
 {
@@ -48,6 +52,9 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
     // 8-bit samples (widened to 10 before the 10-bit code), and 4:2:2 (one-tap vertical filters, yuv2bgr24_1's output).
     readonly bool _eightBit, _chroma422;
 
+    // Interlaced frames, each field on its own.
+    readonly bool _byField;
+
     // What the MMXEXT output's sums start from: vRounder in YSCALEYUV2PACKEDX (4), nothing in YSCALEYUV2RGB1.
     readonly int _rounder;
 
@@ -65,7 +72,7 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
     SwscaleYuv420P10(int colorSpace, bool fullRange, int hChrPos, int vChrPos, Plan plan, bool eightBit)
     {
         (_colorSpace, _fullRange, _hChrPos, _vChrPos, _plan) = (colorSpace, fullRange, hChrPos, vChrPos, plan);
-        (_eightBit, _chroma422) = (eightBit, plan.Chroma422);
+        (_eightBit, _chroma422, _byField) = (eightBit, plan.Chroma422, plan.ChromaStep == 2);
         _rounder = plan.Chroma422 ? 0 : VRounder;
         var t = SwscaleYuv420.Coeffs[colorSpace];
         long crv = t[0], cbu = t[1], cgu = -t[2], cgv = -t[3], cy = 1 << 16, oy = 0;
@@ -121,13 +128,21 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
     /// <param name="height">The frames' height.</param>
     /// <param name="eightBit">8-bit samples (an odd height's yuv420p or yuv422p), not yuv420p10le's 16-bit ones.</param>
     /// <param name="chroma422">4:2:2 (8-bit only): a chroma row for every row.</param>
-    internal static SwscaleYuv420P10? For(string colorSpace, bool fullRange, string? chromaLocation, int width, int height, bool eightBit = false, bool chroma422 = false)
+    /// <param name="byField">Interlaced frames: each field on its own.</param>
+    internal static SwscaleYuv420P10? For(string colorSpace,
+        bool fullRange,
+        string? chromaLocation,
+        int width,
+        int height,
+        bool eightBit = false,
+        bool chroma422 = false,
+        bool byField = false)
     {
         if (!SwscaleYuv420.ColorSpaces.TryGetValue(colorSpace, out int cs))
             return null;
         if (!ChromaPositions.TryGetValue(chromaLocation ?? "center", out var pos))
             return null;
-        return Plan.For(width, height, pos.H, pos.V, chroma422) is { } plan ? new SwscaleYuv420P10(cs, fullRange, pos.H, pos.V, plan, eightBit) : null;
+        return Plan.For(width, height, pos.H, pos.V, chroma422, byField) is { } plan ? new SwscaleYuv420P10(cs, fullRange, pos.H, pos.V, plan, eightBit) : null;
     }
 
     /// <summary>BT.601, limited range, centred chroma: what swscale uses for untagged video.</summary>
@@ -143,8 +158,14 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
     /// x86's alignment) and vertical chroma filter (chroma height to the frame's; 4:2:2: one tap of 4096 on its own
     /// row). Luma is neither scaled nor shifted: 15 bits (<c>Y &lt;&lt; 5</c>), one vertical tap of 4096.
     /// </summary>
-    sealed class Plan(int width, int height, SwscaleFilter h, SwscaleFilter v, bool chroma422)
+    sealed class Plan(int width, int height, SwscaleFilter h, SwscaleFilter v, bool chroma422, bool byField)
     {
+        /// <summary>From one of a vertical filter's chroma rows to the next: 2 for interlaced frames, whose fields' rows alternate.</summary>
+        public readonly int ChromaStep = byField ? 2 : 1;
+
+        /// <summary>The first row of the C output: the picture's last two rows, or each field's.</summary>
+        public readonly int FirstCRow = height - (byField ? 4 : 2);
+
         public readonly int Width = width, Height = height, ChromaWidth = (width + 1) / 2, ChromaHeight = chroma422 ? height : (height + 1) / 2;
         public readonly SwscaleFilter H = h, V = v;
         public readonly bool Chroma422 = chroma422;
@@ -158,23 +179,59 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
         /// </summary>
         public readonly short[] HTapPairs = ByTapPair(h, (width + 1) / 2);
 
-        public static Plan? For(int width, int height, int hChrPos, int vChrPos, bool chroma422)
+        public static Plan? For(int width, int height, int hChrPos, int vChrPos, bool chroma422, bool byField)
         {
             // Odd widths: swscale forces full chroma interpolation (C code) for RGB output.
-            if (width % 2 != 0 || width < 2 || height < 3)
+            if (width % 2 != 0 || width < 2 || height < (byField ? 6 : 3))
                 return null;
-            int cw = (width + 1) / 2, ch = chroma422 ? height : (height + 1) / 2;
-            long chrXInc = (((long)cw << 16) + (cw >> 1)) / cw, chrYInc = (((long)ch << 16) + (height >> 1)) / height;
+            int cw = (width + 1) / 2;
+            long chrXInc = (((long)cw << 16) + (cw >> 1)) / cw;
             var h = SwscaleFilter.Bicubic(chrXInc, cw, cw, 4, 1 << 14, SwscaleFilter.LocalPos(1, hChrPos), SwscaleFilter.LocalPos(1, -513));
 
             // 4:2:2: not subsampled vertically, so initFilter's unscaled case (a one-tap filter, -513 at both ends).
             var v = chroma422
                 ? new SwscaleFilter(Enumerable.Repeat((short)4096, height).ToArray(), Enumerable.Range(0, height).ToArray(), 1)
-                : SwscaleFilter.Bicubic(chrYInc, ch, height, 2, 1 << 12, SwscaleFilter.LocalPos(1, vChrPos), SwscaleFilter.LocalPos(0, -513));
+                : byField ? Fields(height, vChrPos) : Vertical(height, vChrPos);
 
             // Tiny frames: a filter wider than its plane, or a 4:2:0 vertical filter of one or two taps (swscale's
             // yuv2packed1/yuv2packed2 with chroma interpolation then, not ported).
-            return h.Size <= cw && (chroma422 || v.Size > 2) ? new Plan(width, height, h, v, chroma422) : null;
+            return v is not null && h.Size <= cw && (chroma422 || v.Size > 2) ? new Plan(width, height, h, v, chroma422, byField) : null;
+        }
+
+        /// <summary>4:2:0's vertical chroma filter for a picture of this height, its chroma at <paramref name="vChrPos"/> (1/256 of a luma row).</summary>
+        static SwscaleFilter Vertical(int height, int vChrPos)
+        {
+            int ch = (height + 1) / 2;
+            long chrYInc = (((long)ch << 16) + (height >> 1)) / height;
+            return SwscaleFilter.Bicubic(chrYInc, ch, height, 2, 1 << 12, SwscaleFilter.LocalPos(1, vChrPos), SwscaleFilter.LocalPos(0, -513));
+        }
+
+        /// <summary>
+        /// Both fields' vertical chroma filters as one for the frame's rows: each row's is its field's, the positions the
+        /// frame's chroma rows, the taps two rows apart (<see cref="ChromaStep"/>). In a field's own rows, which are twice as
+        /// far apart, the chroma sits at half the frame's position; the bottom field's starts a luma row later
+        /// (get_chroma_pos). Null where a field's filter has fewer than three taps.
+        /// </summary>
+        static SwscaleFilter? Fields(int height, int vChrPos)
+        {
+            SwscaleFilter top = Vertical((height + 1) >> 1, vChrPos >> 1), bottom = Vertical(height >> 1, (vChrPos + 256) >> 1);
+            if (top.Size <= 2 || bottom.Size <= 2)
+                return null;
+            int size = Math.Max(top.Size, bottom.Size); // the shorter one's further taps are zero: they add nothing
+            var coeffs = new short[height * size];
+            int[] pos = new int[height];
+            for (int y = 0; y < height; y++)
+            {
+                var field = (y & 1) == 0 ? top : bottom;
+                int row = y >> 1;
+
+                // Inside the plane with its further taps too.
+                int rows = ((((height + 1 - (y & 1)) >> 1) + 1) >> 1) - size, first = Math.Min(field.Pos[row], Math.Max(rows, 0));
+                pos[y] = (2 * first) + (y & 1);
+                field.Coeffs.AsSpan(row * field.Size, field.Size).CopyTo(coeffs.AsSpan((y * size) + field.Pos[row] - first));
+            }
+
+            return new SwscaleFilter(coeffs, pos, size);
         }
 
         static int[] ByTap(SwscaleFilter h, int cw)
@@ -210,13 +267,13 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
 
     /// <inheritdoc/>
     // The vertical filter's taps for the row: as many chroma rows as the filter is long, from its position (SwscaleFilter
-    // keeps them inside the plane).
+    // keeps them inside the plane). Interlaced, the other field's rows between them are named too, and not read.
     public (int First, int Count) ChromaRows(int width, int height, int chromaHeight, int y)
     {
         var plan = PlanFor(width, height);
         if ((uint)y >= (uint)height)
             throw new ArgumentOutOfRangeException(nameof(y));
-        return (plan.V.Pos[y], plan.V.Size);
+        return (plan.V.Pos[y], ((plan.V.Size - 1) * plan.ChromaStep) + 1);
     }
 
     /// <inheritdoc cref="IYuv420P10FrameConverter.FrameToBgr"/>
@@ -268,8 +325,9 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
                     throw new ArgumentException($"Not a whole {Format} frame of this size, or no such row.");
                 for (int j = 0; j < vSize; j++)
                 {
-                    if (slot[plan.V.Pos[y] + j] < 0)
-                        slot[plan.V.Pos[y] + j] = chromaRows++;
+                    int c = plan.V.Pos[y] + (j * plan.ChromaStep);
+                    if (slot[c] < 0)
+                        slot[c] = chromaRows++;
                 }
             }
 
@@ -316,7 +374,7 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
     {
         var plan = _plan;
         if (plan.Width != width || plan.Height != height)
-            _plan = plan = Plan.For(width, height, _hChrPos, _vChrPos, _chroma422) ?? throw new ArgumentException($"FastYuv doesn't convert {Format} at {width}x{height}.");
+            _plan = plan = Plan.For(width, height, _hChrPos, _vChrPos, _chroma422, _byField) ?? throw new ArgumentException($"FastYuv doesn't convert {Format} at {width}x{height}.");
         return plan;
     }
 
@@ -399,12 +457,12 @@ internal sealed partial class SwscaleYuv420P10 : IYuv420P10FrameConverter, IYuvF
 
                         // swscale.c switches to the C output for the last two rows ("looks like we can't use MMX here
                         // without overwriting this array's tail").
-                        bool asm = y < height - 2;
+                        bool asm = y < plan.FirstCRow;
 
                         // The vertical filter's chroma rows (offsets into the filtered rows) and coefficients for this row.
                         for (int t = 0; t < vSize; t++)
                         {
-                            rowOffset[t] = 2 * slot[plan.V.Pos[y] + t] * pairs;
+                            rowOffset[t] = 2 * slot[plan.V.Pos[y] + (t * plan.ChromaStep)] * pairs;
                             vCoeff[t] = plan.V.Coeffs[y * vSize + t];
                         }
 

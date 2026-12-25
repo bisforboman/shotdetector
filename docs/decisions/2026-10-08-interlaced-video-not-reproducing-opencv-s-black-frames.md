@@ -9,3 +9,6 @@ yadif copy. Decided during unattended work (the user was away), as the only sens
 
 Confirmed by the owner on 2026-10-31
 ([2026-10-31-interlaced-real-frames-confirmed.md](2026-10-31-interlaced-real-frames-confirmed.md)).
+
+Since 2026-12-25 ([2026-12-25-interlaced-field-by-field.md](2026-12-25-interlaced-field-by-field.md)) the 0.7.4 mode converts
+interlaced frames field by field, as OpenCV 5.1 does, and CI compares them exactly.

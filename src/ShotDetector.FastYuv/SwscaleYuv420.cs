@@ -22,7 +22,7 @@ namespace ShotDetector.FastYuv;
 /// And 10-bit 4:2:0, yuv420p10le (<see cref="IYuv420P10Converter"/>): swscale scales that one (no unscaled converter),
 /// so the port follows x86's scaled path, its MMXEXT vertical scaler and output, for even widths.
 /// </summary>
-public sealed partial class SwscaleYuv420 : IYuv420Converter, IYuv422Converter, IYuv420P10Converter, IYuvOddHeightConverter, IYuvChromaRows
+public sealed partial class SwscaleYuv420 : IYuv420Converter, IYuv422Converter, IYuv420P10Converter, IYuvOddHeightConverter, IYuvInterlacedConverter, IYuvChromaRows
 {
     /// <summary>ff_yuv2rgb_coeffs (crv, cbu, cgu, cgv), indexed by AVColorSpace.</summary>
     internal static readonly int[][] Coeffs =
@@ -133,6 +133,28 @@ public sealed partial class SwscaleYuv420 : IYuv420Converter, IYuv422Converter, 
             ? null
             : SwscaleYuv420P10.For(colorSpace, fullRange, chromaLocation, width, height, eightBit: true, chroma422: pixelFormat is "yuv422p" or "yuvj422p");
 
+    /// <inheritdoc/>
+    // 10-bit: every field scaled. 8-bit: a field of an even height by the unscaled converter, one of an odd height scaled.
+    IYuvFrameConverter? IYuvInterlacedConverter.ForInterlaced(string pixelFormat, string colorSpace, bool fullRange, string? chromaLocation, int width, int height)
+    {
+        bool tenBit = pixelFormat == "yuv420p10le", chroma422 = pixelFormat is "yuv422p" or "yuvj422p";
+        if (!(tenBit || chroma422 || pixelFormat is "yuv420p" or "yuvj420p") || height < 2 || !ColorSpaces.TryGetValue(colorSpace, out int cs))
+            return null;
+
+        // 4:2:0 of a height of 4n + 2: the bottom field lacks its last chroma row (swscale refuses, or reads past the plane).
+        if (!chroma422 && height % 4 == 2)
+            return null;
+        SwscaleYuv420P10? scaled = null;
+        if (tenBit || height % 4 != 0)
+        {
+            scaled = SwscaleYuv420P10.For(colorSpace, fullRange, chromaLocation, width, height, eightBit: !tenBit, chroma422, byField: true);
+            if (scaled is null || tenBit || height % 4 == 2)
+                return scaled;
+        }
+
+        return new SwscaleFields(new SwscaleYuv420(cs, fullRange), scaled, chroma422);
+    }
+
     SwscaleYuv420P10? _untagged10;
 
     /// <inheritdoc/>
@@ -146,7 +168,8 @@ public sealed partial class SwscaleYuv420 : IYuv420Converter, IYuv422Converter, 
     public (int First, int Count) ChromaRows(int width, int height, int chromaHeight, int y) =>
         (chromaHeight == height ? y : y >> 1, 1);
 
-    void RowToBgr(ReadOnlySpan<byte> yuv, int width, int height, int chromaHeight, int y, int chromaRow, ReadOnlySpan<int> cols, Span<byte> bgrRow)
+    /// <summary>Converts <paramref name="cols"/> of row <paramref name="y"/> with the chroma in row <paramref name="chromaRow"/> of planes <paramref name="chromaHeight"/> rows high.</summary>
+    internal void RowToBgr(ReadOnlySpan<byte> yuv, int width, int height, int chromaHeight, int y, int chromaRow, ReadOnlySpan<int> cols, Span<byte> bgrRow)
     {
         int chromaWidth = (width + 1) / 2, chromaSize = chromaWidth * chromaHeight;
         var luma = yuv.Slice(y * width, width);

@@ -592,5 +592,21 @@
         # the last frame's time, so a frame dropped before the end still reads to the end
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'if (readToEnd && video.FramesStoppedEarly)'; Replace = 'if (false)'; Tests = 'FrameInputTests.FramesStoppedBeforeTheirTimestampsEndAtTheLastOnePlusAFrame' }
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = '_framePts.Count > 0 && _framePts[^1] < entries[^1]'; Replace = '_framePts.Count > 0 && _framePts.Count < entries.Length'; Tests = 'FrameInputTests.FramesStoppedBeforeTheirTimestampsEndAtTheLastOnePlusAFrame' }
+
+        # Frames flagged interlaced, field by field as OpenCV 5.1 (FFmpeg 9's swscale), from the 0.7.4 mode, unless
+        # deinterlaced; each frame by its own flag; not 4:2:0 of 4n + 2 rows, whose bottom field lacks a chroma row
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;'; Replace = '!deinterlaced;'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;'; Replace = 'compatibility >= PySceneDetectVersion.V0_7_4;'; Tests = 'InterlacedTests.DeinterlacedFramesAreProgressive' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = '? ":interl=-1" : ""'; Replace = '? "" : ""'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'return bottom > 0 && 2 * ((bottom + rows) >> shift) <= (height + rows) >> shift;'; Replace = 'return bottom > 0;'; Tests = 'InterlacedTests.WhetherTheFieldsHaveTheirChromaRows' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'Interlaced = InterlacedField(line) ?? previous.Interlaced,'; Replace = 'Interlaced = false,'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.InProcess.cs'; Find = 'decoder.ChromaLocation, decoder.Interlaced);'; Replace = 'decoder.ChromaLocation, false);'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'f.ChromaLocation, f.Interlaced);'; Replace = 'f.ChromaLocation, false);'; Tests = 'InterlacedTests.FramesFromTheCaller' }
+        @{ File = 'src/ShotDetector/FrameWriter.cs'; Find = '&& VideoReader.FieldsFit(PixelFormat, Height) ?'; Replace = '&& true ?'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+
+        # ... and FastYuv's: a field's own chroma row (8-bit), its own chroma siting and last rows in C (scaled)
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleFields.cs'; Find = '(2 * (y >> 2)) + (y & 1)'; Replace = 'y >> 1'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = '(vChrPos + 256) >> 1'; Replace = 'vChrPos >> 1'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'height - (byField ? 4 : 2)'; Replace = 'height - 2'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
     )
 }

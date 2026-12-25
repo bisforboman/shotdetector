@@ -290,6 +290,7 @@ internal sealed partial class VideoReader
     readonly byte[] _prefix = [];      // what was read from _stream to probe it; fed to ffmpeg first
     readonly bool _ffmpegResize;
     readonly bool _deinterlace;        // DeinterlaceMode.On, or Auto with an interlaced stream
+    readonly bool _byField;            // frames flagged interlaced are converted field by field (ConvertsByField)
     readonly int? _decodeThreads;
     readonly int _frameBuffers;
     readonly int? _convertThreads;
@@ -425,7 +426,11 @@ internal sealed partial class VideoReader
     /// What a frame is converted with: its colour matrix, whether it's full range, and (10-bit 4:2:0, the only layout whose
     /// conversion interpolates chroma) where its chroma samples sit; null for the others.
     /// </summary>
-    internal readonly record struct FrameColour(string ColorSpace, bool FullRange, string? ChromaLocation);
+    /// <param name="ColorSpace">ffprobe's name of the colour matrix.</param>
+    /// <param name="FullRange">Whether the samples are full range.</param>
+    /// <param name="ChromaLocation">Where the chroma sits, where that matters.</param>
+    /// <param name="ByField">Whether each of the frame's fields is converted on its own (<see cref="_byField"/>), where that differs.</param>
+    internal readonly record struct FrameColour(string ColorSpace, bool FullRange, string? ChromaLocation, bool ByField = false);
 
     /// <summary>
     /// What a file's probe read: the stream entries, every frame's pts in display order, whether those came from a
@@ -735,6 +740,7 @@ internal sealed partial class VideoReader
         Duration = Seconds(stream.GetValueOrDefault("duration"));
         _deinterlace = o.Deinterlace == DeinterlaceMode.On
             || (o.Deinterlace == DeinterlaceMode.Auto && FieldOrder is not (FieldOrder.Progressive or FieldOrder.Unknown));
+        _byField = ConvertsByField(o.Compatibility, _deinterlace);
 
         var tb = Fps.Parse(stream["time_base"]);
         _timeBase = tb.Num / (double)tb.Den;
@@ -833,28 +839,65 @@ internal sealed partial class VideoReader
     /// the stream's, as <see cref="ReadColours"/> takes the first frame's, so a frame with the first frame's tags gets the
     /// video's.
     /// </summary>
-    internal FrameColour ColourOf(string? colorSpace, string? colorRange, string? chromaLocation)
+    internal FrameColour ColourOf(string? colorSpace, string? colorRange, string? chromaLocation, bool interlaced = false)
     {
         var stream = new Dictionary<string, string>(_colours.Value.Stream);
         PreferFrameTag(stream, "color_space", colorSpace);
         PreferFrameTag(stream, "color_range", colorRange);
         PreferFrameTag(stream, "chroma_location", chromaLocation);
-        return ColourOf(stream, stream.GetValueOrDefault("chroma_location") is { } loc and not ("unspecified" or "unknown" or "") ? loc : null);
+        return ColourOf(stream,
+            stream.GetValueOrDefault("chroma_location") is { } loc and not ("unspecified" or "unknown" or "") ? loc : null,
+            interlaced && FieldsDiffer);
     }
 
+    /// <summary>
+    /// Whether frames flagged interlaced are converted to BGR field by field, each field a picture of its own: what
+    /// opencv-python 5.1 (FFmpeg 9), which scenedetect 0.7.4 is compared with, gives scenedetect. The older modes convert
+    /// every frame as progressive, as ShotDetector always did. Deinterlaced frames are progressive.
+    /// </summary>
+    internal static bool ConvertsByField(PySceneDetectVersion compatibility, bool deinterlaced) =>
+        compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;
+
+    /// <summary>
+    /// Whether a frame of this format and height can be converted field by field: its bottom field has the chroma rows its
+    /// height asks for. 4:2:0 of a height of 4n + 2 (486) doesn't: FFmpeg 9 reads a row past the plane there and FFmpeg
+    /// 8.1.4 refuses, so such frames are converted as progressive ones (README, "Where this differs from PySceneDetect").
+    /// </summary>
+    internal static bool FieldsFit(string pixelFormat, int height)
+    {
+        int shift = pixelFormat.StartsWith("yuv410", StringComparison.Ordinal) ? 2
+            : pixelFormat.Contains("420", StringComparison.Ordinal) || pixelFormat.Contains("440", StringComparison.Ordinal)
+                || pixelFormat is "nv12" or "nv21" || pixelFormat.StartsWith("p01", StringComparison.Ordinal) ? 1 : 0;
+        int bottom = height >> 1, rows = (1 << shift) - 1;
+        return bottom > 0 && 2 * ((bottom + rows) >> shift) <= (height + rows) >> shift;
+    }
+
+    /// <summary>
+    /// Whether this video's frames flagged interlaced convert to other pixels field by field, on the YUV pipelines'
+    /// layouts. 8-bit 4:2:2 whose fields have even heights doesn't: every row has its own chroma row and nothing is
+    /// interpolated.
+    /// </summary>
+    bool FieldsDiffer => _byField && FieldsFit(_pixelFormat, _codedSize.H) && (!Yuv422 || _codedSize.H % 4 != 0);
+
     /// <summary>The colours of a frame whose tags (over the stream's) are <paramref name="stream"/>.</summary>
-    FrameColour ColourOf(Dictionary<string, string> stream, string? chromaLocation)
+    FrameColour ColourOf(Dictionary<string, string> stream, string? chromaLocation, bool byField = false)
     {
         // Like OpenCV with FFmpeg 8 (and ffmpeg's own scale filter), conversion follows the colour tags.
         bool fullRange = _pixelFormat is "yuvj420p" or "yuvj422p" || stream.GetValueOrDefault("color_range") == "pc";
         string colorSpace = _alwaysBt601 ? "bt470bg" : stream.GetValueOrDefault("color_space", "");
-        return new(colorSpace, fullRange, Interpolates ? chromaLocation : null);
+        return new(colorSpace, fullRange, Interpolates || (byField && _codedSize.H % 4 != 0) ? chromaLocation : null, byField);
     }
 
     /// <summary>_yuv420 configured for this video's layout and these colours; null where it declines them.</summary>
     internal YuvConversion? YuvConversionFor(FrameColour colour)
     {
-        var (colorSpace, fullRange, chromaLocation) = colour;
+        var (colorSpace, fullRange, chromaLocation, byField) = colour;
+        if (byField)
+        {
+            return (_yuv420 as IYuvInterlacedConverter)?.ForInterlaced(_pixelFormat, colorSpace, fullRange, chromaLocation, _codedSize.W, _codedSize.H) is { } fields
+                ? new(fields.RowToBgr, fields.FrameToBgr, fields as IYuvChromaRows)
+                : null;
+        }
 
         // 4:2:2 when the converter does that too (FastYuv's does): swscale takes the same unscaled converter for it. 10-bit
         // 4:2:0 too: swscale scales that one (interpolating the chroma from where it sits), so its converter is for the
@@ -1865,7 +1908,10 @@ internal sealed partial class VideoReader
         string? siting = restart is null ? ChromaLocation : restart.Location;
         if (siting is not null)
             siting = ScaleChromaLocation(siting, _pixelFormat, FfmpegExe, ScaleHasChromaLocation(FfmpegExe, cancellationToken));
-        string toBgr = $"scale={_codedSize.W}:{_codedSize.H}:flags=bicubic" + (siting is { } cl ? ":in_chroma_loc=" + cl : "")
+
+        // Frames flagged interlaced field by field (interl=-1), as OpenCV 5.1; others are the same either way.
+        string toBgr = $"scale={_codedSize.W}:{_codedSize.H}:flags=bicubic" + (_byField && FieldsFit(_pixelFormat, _codedSize.H) ? ":interl=-1" : "")
+            + (siting is { } cl ? ":in_chroma_loc=" + cl : "")
             + (_alwaysBt601 ? ":in_color_matrix=bt601" : "") + ",format=bgr24" + TurnFilters;
         args = pipeline switch
         {
@@ -1959,7 +2005,11 @@ internal sealed partial class VideoReader
                         (long, bool, string, FrameColourTags, BlackFrame) info = (framePts,
                             frame.Groups[2].Value != streamSize || (format.Success && format.Groups[1].Value != _pixelFormat),
                             frame.Groups[2].Value,
-                            previous = previous with { ChromaLocation = SitingField(line) ?? previous.ChromaLocation },
+                            previous = previous with
+                            {
+                                ChromaLocation = SitingField(line) ?? previous.ChromaLocation,
+                                Interlaced = InterlacedField(line) ?? previous.Interlaced,
+                            },
                             judged);
                         if (yuv)
                             pending = info;
@@ -2343,6 +2393,9 @@ internal sealed partial class VideoReader
     [System.Text.RegularExpressions.GeneratedRegex(@" cl:([a-z]+) ")]
     private static partial System.Text.RegularExpressions.Regex ChromaLocationField();
 
+    [System.Text.RegularExpressions.GeneratedRegex(@" i:([PTB]) ")]
+    private static partial System.Text.RegularExpressions.Regex InterlacedFlag();
+
     // showinfo's line after a frame's (FFmpeg's names; "unknown" where unspecified).
     [System.Text.RegularExpressions.GeneratedRegex(@"\] color_range:([a-z]*)(?= |$)(?: color_space:([a-z0-9-]*)(?= |$))?")]
     private static partial System.Text.RegularExpressions.Regex ColourLine();
@@ -2355,6 +2408,9 @@ internal sealed partial class VideoReader
     /// <summary>The chroma siting on a showinfo frame line; null where it has none of FFmpeg's names (a garbled line).</summary>
     internal static string? SitingField(string line) =>
         ChromaLocationField().Match(line) is { Success: true } m && Sitings.Contains(m.Groups[1].Value) ? m.Groups[1].Value : null;
+
+    /// <summary>Whether a showinfo frame line says the frame is interlaced (i:T or i:B, top or bottom field first; i:P: progressive); null where it doesn't say.</summary>
+    internal static bool? InterlacedField(string line) => InterlacedFlag().Match(line) is { Success: true } m ? m.Groups[1].Value != "P" : null;
 
     /// <summary>
     /// A frame's colour range and matrix from showinfo's colour line, each one <paramref name="frame"/>'s where the line
