@@ -1299,7 +1299,7 @@ public class VideoTests(Clips clips) : IClassFixture<Clips>
         static List<string> Hashes(IEnumerable<byte[]> frames) => [.. frames.Select(f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f)))];
     }
 
-    // compare.py on Windows: the Windows OpenCV wheel converts with BT.601 whatever the tags say. AlwaysBt601 on a
+    // OpenCV 5.0's Windows wheel converts with BT.601 whatever the tags say. AlwaysBt601 on a
     // BT.709-tagged copy gives the untagged copy's results (BT.601, the default), on the core and FastYuv paths.
     [Fact]
     public void AlwaysBt601IgnoresTheColourTags()

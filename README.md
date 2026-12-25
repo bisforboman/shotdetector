@@ -429,8 +429,8 @@ dotnet test
   (24 → 48 fps, and phone-like jittery timestamps), with phone-style rotation tags (90°, 180°), and
   as full-range, MJPEG and 4:4:4 video.
 
-The Windows OpenCV wheel converts BT.709-tagged video with BT.601 coefficients (it ignores the matrix tag), so
-on Windows compare.py passes our CLI the hidden `--always-bt601`, which does the same: exact there too.
+Windows gives the same results as Linux with opencv-python 5.1.0.95; 5.0.0.93's Windows wheel differed on tagged video
+([below](#where-this-differs-from-pyscenedetect)).
 With `--ffmpeg-resize`, cuts on real footage differ (2–6 per trailer).
 
 ## Performance
@@ -508,11 +508,11 @@ less CPU); there its point is ARM, where it gives x86's results.
   whereas cv2 samples only 2x2 pixels and aliases. Content_val therefore comes out lower on fine
   detail, and cuts can differ.
 - **Colour conversion follows the video's colour tags** (BT.709, BT.2020, full range, ...;
-  BT.601 limited range when untagged), as OpenCV does with FFmpeg 8. Note that scenedetect itself
-  is not consistent here: the opencv-python wheels for Linux bundle FFmpeg 8 and follow the tags,
-  while the Windows wheels (FFmpeg 7.1) convert everything as BT.601. ShotDetector matches
-  scenedetect on Linux; on Windows they differ only for tagged video, by enough to flip borderline
-  cuts (compare.py passes the hidden `--always-bt601` there to match). CI compares against scenedetect on Linux
+  BT.601 limited range when untagged), as OpenCV does with FFmpeg 8 and 9. opencv-python's wheels for
+  Linux follow the tags, and so do the ones for Windows since 5.1.0.95 (FFmpeg 9). The Windows wheel
+  of 5.0.0.93 (FFmpeg 7.1) converts everything as BT.601: scenedetect with it differs, for tagged
+  video only, by enough to flip borderline cuts (`shotdetect`'s hidden `--always-bt601` matches it).
+  CI compares against scenedetect on Linux
   with the latest stable ffmpeg (9.0).
 - **ARM (Apple Silicon, ARM Linux):** ShotDetector's own code gives the same results on every platform, but FFmpeg's
   conversion of the decoded frames to BGR rounds differently on ARM (its x86 and ARM assembly differ), so by default
@@ -534,10 +534,11 @@ less CPU); there its point is ARM, where it gives x86's results.
   that, taking the pts from an extra demux-only ffprobe pass. That assumes OpenCV's best-effort
   timestamps equal the sorted packet pts, which held for every sample but may not for streams with
   missing or broken timestamps.
-- **Interlaced video, not deinterlaced:** opencv-python 5.0.0.93 (FFmpeg 8) can't convert interlaced frames to BGR
-  (swscale: "Cannot convert interlaced to progressive frames") and returns the same nearly black image for every
-  frame, so scenedetect finds nothing (or a fade at frame 0) on interlaced MPEG-2, AVC-Intra or ProRes. ShotDetector
-  analyses the real frames instead of reproducing that. With `DeinterlaceMode.On` or `Auto` the results equal
+- **Interlaced video, not deinterlaced:** opencv-python 5.1.0.95 (FFmpeg 9) converts interlaced frames field by
+  field; ShotDetector converts them as whole frames. On 4:2:2 video (XDCAM HD, ProRes) that is the same, and results
+  are identical (checked in CI on 1080i XDCAM HD). On 4:2:0 (most H.264 and MPEG-2) the chroma differs, so per-frame
+  stats differ and now and then a cut. opencv-python 5.0.0.93 (FFmpeg 8) couldn't convert interlaced frames at all and
+  returned the same nearly black image for every one, which ShotDetector doesn't reproduce. With `DeinterlaceMode.On` or `Auto` the results equal
   scenedetect's on a deinterlaced copy, which OpenCV reads correctly (checked in CI on 1080i XDCAM HD).
 - **Damaged video (best effort):** when the decoder drops frames it can't decode, every frame still gets its own
   time and frame number, as with OpenCV (numbers skip). Error concealment depends on the decoder's thread count,

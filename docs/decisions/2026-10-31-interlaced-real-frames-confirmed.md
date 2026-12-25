@@ -16,3 +16,6 @@ frames instead. Never confirmed since; asked in the review of every decision. Do
 ### Answer
 
 **1** (the owner, 2026-10-31).
+
+Since 2026-12-24 opencv-python 5.1.0.95 (FFmpeg 9) reads the real frames too. It converts them field by field: 4:2:2 gives
+ShotDetector's results (required in CI with deinterlacing off), 4:2:0's chroma differs (README; docs/backlog.md).
