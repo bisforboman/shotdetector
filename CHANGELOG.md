@@ -6,6 +6,94 @@ What's merged but not released yet is in changes/shotdetector/ (one file per pul
 From 2.1.0 on, FrameReader has its own versions and src/FrameReader/CHANGELOG.md; until then its changes are here,
 marked "FrameReader:".
 
+## 3.31.0 – 2026-12-25
+
+The default compatibility mode moves from scenedetect 0.7.2 to 0.7.4: cuts change only with a crop, some exports
+change (below), and save-images picks each shot's last image a frame earlier. Also `shotdetect diff`, which compares
+two cuts of a programme, and save-images by interval.
+
+### New
+
+- A security policy ([SECURITY.md](https://github.com/bisforboman/shotdetector/blob/main/SECURITY.md)): which versions
+  get fixes, how to report a vulnerability privately, and how fast fixes ship (high and critical within 30 days).
+  What protects the packages and how to check it: docs/security.md.
+- Every package (`ShotDetector`, `ShotDetector.FastYuv`, `ShotDetector.Cli`) carries an SPDX SBOM
+  (`_manifest/spdx_2.2/manifest.spdx.json`), also attached to the GitHub release with a signed attestation
+  (`gh attestation verify <nupkg> --repo bisforboman/shotdetector --predicate-type https://spdx.dev/Document/v2.2`).
+- save-images by interval, scenedetect 0.7.3's `save-images -i/--interval` (its #280): `--image-interval <duration>`
+  gives each shot floor(length / duration) + 1 images instead of `--num-images`, at least `--min-images` and at most
+  `--max-images` (0: no limit), with scenedetect's file names and frames; `--save-html` and `--contact-sheet` take each
+  shot's own. In the library: `ImageOptions.Interval`/`IntervalDuration`, `MinImages`, `MaxImages`; in a config file,
+  `[save-images]`'s `interval`, `min-images` and `max-images`.
+- scenedetect 0.7.3 (issue #768), which the default mode, 0.7.4, builds on, and a compatibility mode of its own
+  (`PySceneDetectVersion.V0_7_3`, `--compat 0.7.3`). Detection is 0.7.2's; the outputs move as scenedetect's did:
+  - A run that reads to the end ends its last shot a frame after the last frame's own time (scenedetect #561): on
+    variable frame rate video, or where frames start late, the end moves.
+  - The scene list CSV's first row is "Timecode List:" also without cuts (0.7.2 left it blank).
+  - `--save-edl` (`Timeline.Edl`) counts frames at the nominal rate at 23.976, 29.97 and 59.94 fps (24, 30 or 60 a
+    timecode second, as non-drop-frame timecode does), so its timecodes no longer drift 3.6 s an hour;
+    `--edl-start-timecode` is read the same way (#593).
+  - `--save-otio` (`Timeline.Otio`): each clip's available range is the video's length instead of 1980 frames (#580).
+  - `$VIDEO_NAME` of a URL is its path's last segment, without the query or fragment (#197).
+- `Shots.Csv(shots, compatibility, ...)`: the scene list CSV as a given scenedetect release writes it;
+  `Shots.Csv(shots, ...)` writes the newest's (0.7.3's and 0.7.4's are the same).
+- CLI: `--downscale 0` is the automatic factor, as scenedetect 0.7.3's `-d 0`.
+- scenedetect 0.7.4 (issue #795), now the default compatibility mode (`PySceneDetectVersion.V0_7_4`, `--compat
+  0.7.4`); 0.7.3 stays selectable (`V0_7_3`, `--compat 0.7.3`). Following a new scenedetect release changes default
+  results, as README's "Versions" describes (CI checks both modes). Without a crop, detection is 0.7.3's:
+  - With `Crop` (`--crop`), the automatic downscale factor comes from the crop's own size; earlier releases took a
+    pixel more each way. The analysed size can change by a pixel, and scores and cuts with it.
+  - save-images picks a shot's last image `FrameMargin` frames before its last frame, so with the default margin a
+    frame earlier than before, and no image past the shot's last frame (`Export.SaveImages`, contact sheets and the
+    HTML page's thumbnails).
+  - `Weights` that are negative, not finite or all zero are refused (`ArgumentException`).
+  - The config file's `[detect-threshold] fade-bias` is a percentage (-100 to 100), as scenedetect documents it; 0.7.3
+    gave the detector the number undivided. `--fade-bias` and `DetectionOptions.FadeBias` stay -1 to 1.
+- `PySceneDetectVersion.V0_7_2` and `V0_7_1` are `[Obsolete]`: they still work, but CI no longer checks them against
+  those releases, and the next major version removes them (docs/decisions/2026-10-31-retiring-scenedetect-modes.md).
+- `shotdetect diff <old> <new>`: what changed between two cuts of the same programme, shot by shot (issue #771). Each
+  shot of the old cut is unchanged, moved, trimmed (with the frames trimmed at its head and tail) or removed in the new
+  one, and each shot of the new cut not in the old one is added, with frames and timecodes in both cuts: a table on
+  standard output, `--json <file>` (or `-`) in the new cut's order, exit code 3 when anything changed. Shots are matched
+  by a perceptual hash of each frame's middle, so re-encoding, scaling, a new grade or a logo near an edge don't count
+  as changes; a cut the detector sees in only one of the cuts gives a row for a run of shots (`lastShot`), and a
+  row's frames in the new cut can start or end inside a shot (a cut found elsewhere, old shots joined across a move).
+  ShotDetector's own, not in scenedetect (README, docs/decisions/2026-11-09-shotdetect-diff.md); `tools/recut.py`
+  measures it on re-cuts with known edits.
+- `ShotDetection.ToneStart(YuvVideo, DetectionOptions?)`: the frame a frame-source run with `TrimReferenceTone` starts
+  at, after the leading tone in `YuvVideo.ReferenceTone`, with no frame read. A run stopped before it has no frames of
+  its own, which `Merge` refuses as `Detect` does, so a host that stops runs (a Stop button, workers that stop) can
+  hold the stop until that frame. Before this, hosts had to estimate it.
+
+### Faster
+
+- `Detect(Stream)`, `DetectAsync(Stream)` and `DetectStreamAsync(Stream)` read an mp4 with its headers last (no
+  faststart) in place when the stream can seek (a `FileStream`, a `MemoryStream`, a seekable blob stream) and FFmpeg's
+  libraries decode it: no temporary copy of the video, and the first shots come without waiting for one, with the same
+  results. A stream that can't seek, and the ffmpeg executable, still need the copy (#799).
+
+### Fixed
+
+- `shotdetect qc`: in a file whose video starts after its audio (a Matroska file with an offset, a fragmented MP4 with
+  B-frames), the colour bars and the worst broadcast-range frame were timed from the video's first frame, while the
+  tone, black and freeze spans count from the file's start, so the bars and the tone could miss each other. Black and
+  freeze were also judged against a head and tail that much too early, so a span mid-programme could be listed as tail
+  and pass. Every time now counts from the file's start, and the head and tail are the video's own.
+- `Export.SaveImages` (`--save-images`, `--save-html`'s thumbnails, `--contact-sheet`) through the ffmpeg executable
+  failed when more than about 100 frames were wanted (34 shots at the default 3 images): ffmpeg couldn't parse the
+  frame selection. It is now a balanced expression of any length.
+- The config file's `[save-images]` `quality` and `compression` were applied but reported as unsupported.
+- `SplitOptions.Args` (`--split-args`): spaces at the ends or doubled no longer give ffmpeg an empty argument, which
+  failed the split; blank means no encoding arguments, as in scenedetect 0.7.4.
+- save-images' `$TIMECODE` in a file name template is the nearest frame's, as scenedetect's, in every compatibility
+  mode; it was the picked time's own, up to half a frame off. The frames and the other variables were right.
+- save-images through the ffmpeg executable could fail ("Invalid pts") on variable frame rate video when it picked
+  neighbouring frames (a short `--image-interval`, or `--frame-margin 0`).
+- `DetectionOptions.StartTime` (`-s`) lands where scenedetect's does on a video whose first frame is past FFmpeg's
+  probe (one that starts about 5 s or more after the audio): FFmpeg then gives the video the file's start, and
+  OpenCV's seek counts frames from the first frame while its frame times count from that start. ShotDetector started
+  that much earlier. `TrimReferenceTone` moves its start with the seek.
+
 ## 3.30.0 – 2026-11-05
 
 Frame-source ranges take the reference-tone trim, now on the video's timeline, and black and freeze spans are timed

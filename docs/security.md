@@ -24,10 +24,10 @@ tagged commit, and nothing else pushes to nuget.org: publishing uses NuGet's tru
 hour, issued to that workflow only; no stored API key). To check one you downloaded:
 
 ```bash
-gh attestation verify ShotDetector.3.30.0.nupkg --repo bisforboman/shotdetector      # built here, from which commit
-gh attestation verify ShotDetector.3.30.0.nupkg --repo bisforboman/shotdetector \
+gh attestation verify ShotDetector.3.31.0.nupkg --repo bisforboman/shotdetector      # built here, from which commit
+gh attestation verify ShotDetector.3.31.0.nupkg --repo bisforboman/shotdetector \
   --predicate-type https://spdx.dev/Document/v2.2                                     # its SBOM, signed
-gh attestation verify shotdetect-v3.30.0-linux-x64.tar.gz --repo bisforboman/shotdetector   # a binary
+gh attestation verify shotdetect-v3.31.0-linux-x64.tar.gz --repo bisforboman/shotdetector   # a binary
 ```
 
 - **Provenance**: a signed build attestation (Sigstore, through GitHub) for every `.nupkg`, `.snupkg` and binary
