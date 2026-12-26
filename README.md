@@ -535,11 +535,14 @@ less CPU); there its point is ARM, where it gives x86's results.
   that, taking the pts from an extra demux-only ffprobe pass. That assumes OpenCV's best-effort
   timestamps equal the sorted packet pts, which held for every sample but may not for streams with
   missing or broken timestamps.
-- **Interlaced video, not deinterlaced:** opencv-python 5.1.0.95 (FFmpeg 9) converts interlaced frames field by
-  field; ShotDetector converts them as whole frames. On 4:2:2 video (XDCAM HD, ProRes) that is the same, and results
-  are identical (checked in CI on 1080i XDCAM HD). On 4:2:0 (most H.264 and MPEG-2) the chroma differs, so per-frame
-  stats differ and now and then a cut. opencv-python 5.0.0.93 (FFmpeg 8) couldn't convert interlaced frames at all and
-  returned the same nearly black image for every one, which ShotDetector doesn't reproduce. With `DeinterlaceMode.On` or `Auto` the results equal
+- **Interlaced video, not deinterlaced:** opencv-python 5.1.0.95 (FFmpeg 9) converts frames flagged interlaced field by
+  field, and so does ShotDetector in its 0.7.4 mode, the default: results are identical (checked in CI on 4:2:0 and
+  4:2:2, 8-bit and 10-bit). The exception is 4:2:0 video of a height that divides by 2 but not by 4 (486 lines, say; not 480,
+  576 or 1080): its bottom field has too few chroma rows, FFmpeg 9 reads past the end of the picture there and FFmpeg
+  8.1.4 refuses to, so ShotDetector converts those frames whole, and per-frame stats and now and then a cut differ. The older
+  modes convert every interlaced frame whole: opencv-python 5.0.0.93 (FFmpeg 8), current when those scenedetect
+  releases came out, couldn't convert interlaced frames at all and returned the same nearly black image for every one, which
+  ShotDetector doesn't reproduce. With `DeinterlaceMode.On` or `Auto` the results equal
   scenedetect's on a deinterlaced copy, which OpenCV reads correctly (checked in CI on 1080i XDCAM HD).
 - **Damaged video (best effort):** when the decoder drops frames it can't decode, every frame still gets its own
   time and frame number, as with OpenCV (numbers skip). Error concealment depends on the decoder's thread count,

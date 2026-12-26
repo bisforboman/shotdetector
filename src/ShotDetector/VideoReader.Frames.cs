@@ -117,6 +117,7 @@ internal sealed partial class VideoReader
 
         FieldOrder = video.FieldOrder;
         _deinterlace = DeinterlacesFrames(video, o);
+        _byField = ConvertsByField(o.Compatibility, _deinterlace);
         _yadif = o.Yadif;
         Codec = video.Codec;
         Container = video.Container;
@@ -368,7 +369,7 @@ internal sealed partial class VideoReader
     }
 
     /// <summary>A frame's own colour tags, as the decoder's are named (null: the video's).</summary>
-    static FrameColourTags TagsOf(YuvFrame f) => new(f.ColorSpace, f.FullRange is { } full ? (full ? "pc" : "tv") : null, f.ChromaLocation);
+    static FrameColourTags TagsOf(YuvFrame f) => new(f.ColorSpace, f.FullRange is { } full ? (full ? "pc" : "tv") : null, f.ChromaLocation, f.Interlaced);
 
     /// <summary>Bytes per sample of the frames' planes: 2 for yuv420p10le (16-bit little-endian), else 1.</summary>
     int BytesPerSample => TenBit ? 2 : 1;
@@ -633,7 +634,7 @@ internal sealed partial class VideoReader
             {
                 var tags = _deinterlace ? _heldTags[k % 3] : TagsOf(_currentFrame);
                 var conversion = conversions.For(tags) ?? throw new ShotDetectionException(ShotDetectionError.InvalidInput, string.Create(CultureInfo.InvariantCulture,
-                    $"Frame {k}'s colours (color_space '{tags.ColorSpace}', color_range '{tags.ColorRange}', chroma location '{tags.ChromaLocation}') aren't ones the converter takes (the file path converts such a frame with FFmpeg)."));
+                    $"Frame {k}'s colours (color_space '{tags.ColorSpace}', color_range '{tags.ColorRange}', chroma location '{tags.ChromaLocation}'{(tags.Interlaced ? ", interlaced" : "")}) aren't ones the converter takes (the file path converts such a frame with FFmpeg)."));
                 var convert = conversion.Yuv;
                 int[] luma = conversion.Rows?.Luma ?? allLuma, chroma = conversion.Rows?.Chroma ?? allChroma;
                 if (_deinterlace)

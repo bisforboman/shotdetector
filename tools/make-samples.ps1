@@ -103,7 +103,8 @@ try {
 
     # Interlaced broadcast video (issue #42): 10 s of 1080i25, top field first, made from the 1080p trailer
     # (50p woven into fields). XDCAM HD (MPEG-2 4:2:2, 50 Mbit/s, in MXF) is compared exactly (samples/broadcast/);
-    # AVC-Intra 100 and ProRes 422 are informational (deinterlacing off: OpenCV can't convert interlaced 10-bit frames).
+    # so are AVC-Intra 100 and ProRes 422, with deinterlacing off (in informational/, from when OpenCV couldn't convert
+    # interlaced frames).
     New-Item -ItemType Directory -Force broadcast | Out-Null
     # The interlace filter marks the frames top field first (FFmpeg 9 dropped the -top encoder option).
     $i25 = "fps=50,scale=1920:1080,setsar=1,interlace=scan=tff"
@@ -113,6 +114,17 @@ try {
       -avcintra-class 100 -flags +ildct+ilme -f mxf informational/avcintra100_1080i25.mxf
     ffmpeg -v error -y -i sintel_trailer-1080p.mp4 -an -t 10 -vf "$i25,format=yuv422p10le" -c:v prores_ks -profile:v 2 `
       -flags +ildct informational/prores422_1080i25.mov
+
+    # Interlaced 4:2:0 (576i25), which OpenCV 5.1 converts field by field (docs/decisions/2026-12-25-interlaced-field-by-field.md):
+    # compared exactly in the default mode only, so in a folder of their own (the older modes convert whole frames).
+    New-Item -ItemType Directory -Force interlaced | Out-Null
+    $sd = "fps=50,scale=720:576,setsar=1,interlace=scan=tff"
+    ffmpeg -v error -y -i sintel_trailer-1080p.mp4 -an -t 10 -vf "$sd,format=yuv420p" -c:v mpeg2video -b:v 8M -g 12 `
+      -flags +ildct+ilme interlaced/mpeg2_576i25.mpg
+    ffmpeg -v error -y -i sintel_trailer-1080p.mp4 -an -t 10 -vf "$sd,format=yuv420p" -c:v libx264 -crf 18 `
+      -flags +ildct+ilme -colorspace bt709 interlaced/h264_576i25.mp4
+    ffmpeg -v error -y -i sintel_trailer-1080p.mp4 -an -t 10 -vf "$sd,format=yuv420p10le" -c:v libx264 -crf 18 `
+      -flags +ildct+ilme interlaced/h264_10bit_576i25.mp4
 
     # Colour handling: full-range yuv420p (tagged "pc"), full-range MJPEG (yuvj420p) and 4:4:4.
     ffmpeg -v error -y -i sintel_trailer-480p.mp4 -an -vf "scale=out_range=full" -color_range pc -c:v libx264 -crf 18 -pix_fmt yuv420p sintel_fullrange.mp4

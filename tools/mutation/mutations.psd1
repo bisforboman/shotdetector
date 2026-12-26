@@ -63,7 +63,7 @@
         # after it (a tag cut short by another thread's output is the previous frame's); colours FastYuv declines send the
         # video to the BGR pipelines
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'livePts.Add(waiting with { Tags = previous = tags });'; Replace = 'livePts.Add(waiting);'; Tests = 'FastYuvTests.ExecutableFollowsEachFramesTags' }
-        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'previous = previous with { ChromaLocation = SitingField(line) ?? previous.ChromaLocation },'; Replace = 'previous = previous with { ChromaLocation = null },'; Tests = 'FastYuvTests.ExecutableFollowsEachFramesTags' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'ChromaLocation = SitingField(line) ?? previous.ChromaLocation,'; Replace = 'ChromaLocation = null,'; Tests = 'FastYuvTests.ExecutableFollowsEachFramesTags' }
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'ColorSpace = ColourSpaces.Contains(space) ? space : frame.ColorSpace,'; Replace = 'ColorSpace = space,'; Tests = 'FastYuvTests.ShowinfoTagsCutShortAreThePreviousFramesTags' }
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'GeneratedRegex(@" cl:([a-z]+) ")]'; Replace = 'GeneratedRegex(@" cl:([a-z]+)")]'; Tests = 'FastYuvTests.ShowinfoTagsCutShortAreThePreviousFramesTags' }
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'conversion?.Yuv ?? YuvForVideo!'; Replace = 'YuvForVideo!'; Tests = 'FastYuvTests.ExecutableFollowsEachFramesTags' }
@@ -137,7 +137,7 @@
 
         # FastYuv for 10-bit 4:2:0 as x86's swscale scales it: any height, even widths, MMXEXT's vertical scaler (from
         # vRounder) and output except the last two rows (C, chroma clipped), chroma interpolated from where it sits
-        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'bool asm = y < height - 2;'; Replace = 'bool asm = true;'; Tests = 'FastYuvTests.Converts10BitAsSwscaleOnX64' }
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'bool asm = y < plan.FirstCRow;'; Replace = 'bool asm = true;'; Tests = 'FastYuvTests.Converts10BitAsSwscaleOnX64' }
         @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'const int VRounder = 4;'; Replace = 'const int VRounder = 0;'; Tests = 'FastYuvTests.Converts10BitAsSwscaleOnX64' }
         @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'Math.Clamp(uc >> 19, 0, 255)'; Replace = '((uc >> 19) & 255)'; Tests = 'FastYuvTests.Converts10BitAsSwscaleOnX64' }
         @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'SwscaleFilter.LocalPos(1, hChrPos)'; Replace = 'SwscaleFilter.LocalPos(1, -513)'; Tests = 'FastYuvTests.Converts10BitAsSwscaleOnX64' }
@@ -190,7 +190,7 @@
         # those computed): the resize's luma rows (turned: the rows under its pixels) and the chroma rows the converter's
         # taps read (8-bit: its own row's or y / 2; 10-bit: the vertical filter's); whole planes for a converter that doesn't say
         @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420.cs'; Find = '(chromaHeight == height ? y : y >> 1, 1);'; Replace = '(y >> 1, 1);'; Tests = 'FastYuvTests.RowsOutsideTheRowsReadChangeNothing' }
-        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'return (plan.V.Pos[y], plan.V.Size);'; Replace = 'return (plan.V.Pos[y], 1);'; Tests = 'FastYuvTests.RowsOutsideTheRowsReadChangeNothing' }
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'return (plan.V.Pos[y], ((plan.V.Size - 1) * plan.ChromaStep) + 1);'; Replace = 'return (plan.V.Pos[y], 1);'; Tests = 'FastYuvTests.RowsOutsideTheRowsReadChangeNothing' }
         @{ File = 'src/ShotDetector/CvResize.cs'; Find = 'TurnedPixels(width, height, turn, cropX, cropY).Select(p => p.Y)'; Replace = 'TurnedPixels(width, height, turn, cropX, cropY).Select(p => p.X)'; Tests = 'FastYuvTests.RowsOutsideTheRowsReadChangeNothing' }
         @{ File = 'src/ShotDetector/VideoReader.InProcess.cs'; Find = '=> conversion?.ChromaRows is { } chromaRows'; Replace = '=> conversion?.ChromaRows is var chromaRows'; Tests = 'FastYuvTests.ConvertersThatDoNotSayWhichRowsGetWholePlanes' }
 
@@ -361,9 +361,9 @@
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'if (o.FfmpegResize)'; Replace = 'if (false)'; Tests = 'FrameInputTests.RejectsWhatItCantReproduce' }
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'if (video.PixelFormat is not ("yuv420p" or "yuvj420p" or "yuv422p" or "yuvj422p" or "yuv420p10le"))'; Replace = 'if (false)'; Tests = 'FrameInputTests.RejectsWhatItCantReproduce' }
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'if ((f.Width == 0 ? w : f.Width, f.Height == 0 ? h : f.Height) != (w, h))'; Replace = 'if (false)'; Tests = 'FrameInputTests.AFrameOfAnotherSizeIsRefused' }
-        @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'new(f.ColorSpace, f.FullRange is { } full ? (full ? "pc" : "tv") : null, f.ChromaLocation)'; Replace = 'new(null, null, f.ChromaLocation)'; Tests = 'FrameInputTests.EachFrameIsConvertedWithItsOwnColours' }
+        @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'new(f.ColorSpace, f.FullRange is { } full ? (full ? "pc" : "tv") : null, f.ChromaLocation, f.Interlaced)'; Replace = 'new(null, null, f.ChromaLocation, f.Interlaced)'; Tests = 'FrameInputTests.EachFrameIsConvertedWithItsOwnColours' }
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = '["chroma_location"] = video.ChromaLocation ?? "",'; Replace = '["chroma_location"] = "",'; Tests = 'FrameInputTests.TenBitChromaIsSitedAsTheFramesSay' }
-        @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = ': null, f.ChromaLocation);'; Replace = ': null, null);'; Tests = 'FrameInputTests.TenBitChromaIsSitedAsTheFramesSay' }
+        @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = ': null, f.ChromaLocation, f.Interlaced);'; Replace = ': null, null, f.Interlaced);'; Tests = 'FrameInputTests.TenBitChromaIsSitedAsTheFramesSay' }
         @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'if (!TenBit && _codedSize.H % 2 != 0)'; Replace = 'if (_codedSize.H % 2 != 0)'; Tests = 'FrameInputTests.PlanesAreCheckedForTheFormat' }
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'int BytesPerSample => TenBit ? 2 : 1;'; Replace = 'int BytesPerSample => 1;'; Tests = 'FrameInputTests.PlanesAreCheckedForTheFormat' }
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'int ChromaHeight => Yuv422 ? _codedSize.H : (_codedSize.H + 1) / 2;'; Replace = 'int ChromaHeight => (_codedSize.H + 1) / 2;'; Tests = 'FrameInputTests.PlanesAreCheckedForTheFormat' }
@@ -592,5 +592,21 @@
         # the last frame's time, so a frame dropped before the end still reads to the end
         @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'if (readToEnd && video.FramesStoppedEarly)'; Replace = 'if (false)'; Tests = 'FrameInputTests.FramesStoppedBeforeTheirTimestampsEndAtTheLastOnePlusAFrame' }
         @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = '_framePts.Count > 0 && _framePts[^1] < entries[^1]'; Replace = '_framePts.Count > 0 && _framePts.Count < entries.Length'; Tests = 'FrameInputTests.FramesStoppedBeforeTheirTimestampsEndAtTheLastOnePlusAFrame' }
+
+        # Frames flagged interlaced, field by field as OpenCV 5.1 (FFmpeg 9's swscale), from the 0.7.4 mode, unless
+        # deinterlaced; each frame by its own flag; not 4:2:0 of 4n + 2 rows, whose bottom field lacks a chroma row
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;'; Replace = '!deinterlaced;'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'compatibility >= PySceneDetectVersion.V0_7_4 && !deinterlaced;'; Replace = 'compatibility >= PySceneDetectVersion.V0_7_4;'; Tests = 'InterlacedTests.FramesFromTheCaller' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = '? ":interl=-1" : ""'; Replace = '? "" : ""'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'return bottom > 0 && 2 * ((bottom + rows) >> shift) <= (height + rows) >> shift;'; Replace = 'return bottom > 0;'; Tests = 'InterlacedTests.WhetherTheFieldsHaveTheirChromaRows' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'Interlaced = InterlacedField(line) ?? previous.Interlaced,'; Replace = 'Interlaced = false,'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.InProcess.cs'; Find = 'decoder.ChromaLocation, decoder.Interlaced);'; Replace = 'decoder.ChromaLocation, false);'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector/VideoReader.Frames.cs'; Find = 'f.ChromaLocation, f.Interlaced);'; Replace = 'f.ChromaLocation, false);'; Tests = 'InterlacedTests.FramesFromTheCaller' }
+        @{ File = 'src/ShotDetector/FrameWriter.cs'; Find = '&& VideoReader.FieldsFit(PixelFormat, Height) ?'; Replace = '&& true ?'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+
+        # ... and FastYuv's: a field's own chroma row (8-bit), its own chroma siting and last rows in C (scaled)
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleFields.cs'; Find = '(2 * (y >> 2)) + (y & 1)'; Replace = 'y >> 1'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = '(vChrPos + 256) >> 1'; Replace = 'vChrPos >> 1'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+        @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'height - (byField ? 4 : 2)'; Replace = 'height - 2'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
     )
 }

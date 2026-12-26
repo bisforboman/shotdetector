@@ -6,11 +6,12 @@ What's merged but not released yet is in changes/shotdetector/ (one file per pul
 From 2.1.0 on, FrameReader has its own versions and src/FrameReader/CHANGELOG.md; until then its changes are here,
 marked "FrameReader:".
 
-## 3.31.0 – 2026-12-25
+## 3.31.0 – 2026-12-26
 
 The default compatibility mode moves from scenedetect 0.7.2 to 0.7.4: cuts change only with a crop, some exports
-change (below), and save-images picks each shot's last image a frame earlier. Also `shotdetect diff`, which compares
-two cuts of a programme, and save-images by interval.
+change (below), save-images picks each shot's last image a frame earlier, and interlaced video that isn't deinterlaced
+is converted as OpenCV 5.1 does, which can move a cut. Also `shotdetect diff`, which compares two cuts of a programme,
+save-images by interval, and FFmpeg 8.1.4, which fixes four high-severity CVEs in the tool and the binaries.
 
 ### New
 
@@ -40,9 +41,14 @@ two cuts of a programme, and save-images by interval.
 - CLI: `--downscale 0` is the automatic factor, as scenedetect 0.7.3's `-d 0`.
 - scenedetect 0.7.4 (issue #795), now the default compatibility mode (`PySceneDetectVersion.V0_7_4`, `--compat
   0.7.4`); 0.7.3 stays selectable (`V0_7_3`, `--compat 0.7.3`). Following a new scenedetect release changes default
-  results, as README's "Versions" describes (CI checks both modes). Without a crop, detection is 0.7.3's:
+  results, as README's "Versions" describes (CI checks both modes). Without a crop, detection of progressive
+  video is 0.7.3's:
   - With `Crop` (`--crop`), the automatic downscale factor comes from the crop's own size; earlier releases took a
     pixel more each way. The analysed size can change by a pixel, and scores and cuts with it.
+  - Interlaced video that isn't deinterlaced (`Deinterlace` off, the default) is converted field by field, as
+    opencv-python 5.1.0.95 does: on 4:2:0 (most H.264 and MPEG-2) per-frame stats change, and now and then a cut, and equal
+    scenedetect's. The older modes convert whole frames, as before. 4:2:0 of a height that divides by 2 but not by 4 (486
+    lines) is still converted whole (README, docs/decisions/2026-12-25-interlaced-field-by-field.md).
   - save-images picks a shot's last image `FrameMargin` frames before its last frame, so with the default margin a
     frame earlier than before, and no image past the shot's last frame (`Export.SaveImages`, contact sheets and the
     HTML page's thumbnails).
@@ -60,6 +66,9 @@ two cuts of a programme, and save-images by interval.
   row's frames in the new cut can start or end inside a shot (a cut found elsewhere, old shots joined across a move).
   ShotDetector's own, not in scenedetect (README, docs/decisions/2026-11-09-shotdetect-diff.md); `tools/recut.py`
   measures it on re-cuts with known edits.
+- `IYuvInterlacedConverter`, which FastYuv's `SwscaleYuv420` implements: field by field conversion for
+  `Yuv420Converter`. With another converter that lacks it, an interlaced file is converted by FFmpeg, and frames from the
+  caller flagged `YuvFrame.Interlaced` are refused in the 0.7.4 mode unless they are deinterlaced.
 - `ShotDetection.ToneStart(YuvVideo, DetectionOptions?)`: the frame a frame-source run with `TrimReferenceTone` starts
   at, after the leading tone in `YuvVideo.ReferenceTone`, with no frame read. A run stopped before it has no frames of
   its own, which `Merge` refuses as `Detect` does, so a host that stops runs (a Stop button, workers that stop) can
@@ -74,6 +83,10 @@ two cuts of a programme, and save-images by interval.
 
 ### Fixed
 
+- FFmpeg 8.1.4 (FrameReader 2.29.0) in the tool, the binaries and FrameReader's Native packages, which fixes four
+  high-severity vulnerabilities in decoding untrusted media: CVE-2026-125241 (FLIC), CVE-2026-125239 (HEVC with hardware
+  decoding, on Windows), CVE-2026-107696 (RTSP redirects) and CVE-2026-135709 (Ogg, memory exhaustion). dav1d is 1.5.5 and
+  OpenSSL 3.5.10 with it. An app that references a FrameReader.Native package itself should move it to 2.29.0.
 - `shotdetect qc`: in a file whose video starts after its audio (a Matroska file with an offset, a fragmented MP4 with
   B-frames), the colour bars and the worst broadcast-range frame were timed from the video's first frame, while the
   tone, black and freeze spans count from the file's start, so the bars and the tone could miss each other. Black and

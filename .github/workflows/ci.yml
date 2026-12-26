@@ -631,7 +631,7 @@ jobs:
         if: needs.changes.outputs.docs_only != 'true' && matrix.scenedetect == '0.7.4' && matrix.part == 'compare'
         run: |
           status=0
-          python tools/compare-parallel.py samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg             --chunks 3 --report parallel.md ${{ matrix.path == 'fast-yuv' && '--fast-yuv' || '' }} || status=$?
+          python tools/compare-parallel.py samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg samples/interlaced/*             --chunks 3 --report parallel.md ${{ matrix.path == 'fast-yuv' && '--fast-yuv' || '' }} || status=$?
           { echo "### Parallel against sequential, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat parallel.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
 
@@ -677,7 +677,7 @@ jobs:
 
       # Interlaced broadcast video (issue #42): with --deinterlace auto, exact against scenedetect on a lossless yadif
       # copy (FFV1, progressive), which is what deinterlacing stands for. With deinterlacing off, exact against scenedetect on
-      # the file itself: this one is 4:2:2; 4:2:0 differs (OpenCV 5.1 converts its chroma field by field: README).
+      # the file itself (4:2:0 and 10-bit: the interlaced step below).
       # The fast-yuv path's in-process job deinterlaces with FastYuv's row yadif (--fast-yuv sets it), the others with
       # FFmpeg's yadif filter on whole frames.
       # Time ranges too (the seeks of #469 and #477): from a keyframe (frame 12, -g 12) and from mid-GOP (frame 30), on
@@ -748,13 +748,17 @@ jobs:
           { echo "### Colour tags changing midway, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat tags.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
 
-      # Interlaced 10-bit (AVC-Intra 100, ProRes 422) with deinterlacing off: informational, as above (OpenCV can't
-      # convert interlaced frames). Progressive 10-bit is in the exact set.
-      - name: Compare interlaced 10-bit video with scenedetect (informational)
+      # Interlaced video with deinterlacing off, which OpenCV 5.1 converts field by field, as the 0.7.4 mode does on every
+      # path (docs/decisions/2026-12-25-interlaced-field-by-field.md): 4:2:0 in MPEG-2 and H.264, 8-bit and 10-bit, and
+      # 10-bit 4:2:2 (AVC-Intra 100, ProRes 422). Exact.
+      - name: Compare interlaced video with scenedetect
         if: needs.changes.outputs.docs_only != 'true' && (matrix.scenedetect == '0.7.4' && matrix.part == 'more')
         run: |
-          python tools/compare.py samples/informational/*.mov samples/informational/*.mxf --detector all --stats --report tenbit.md --informational ${{ matrix.path == 'fast-yuv' && '--fast-yuv' || '' }} || true
-          { echo "### Interlaced 10-bit, AVC-Intra and ProRes (informational), ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat tenbit.md; } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          python tools/compare.py samples/interlaced/*.mpg samples/interlaced/*.mp4 samples/informational/*.mov samples/informational/*.mxf \
+            --detector all --stats --report interlaced.md ${{ matrix.path == 'fast-yuv' && '--fast-yuv' || '' }} || status=$?
+          { echo "### Interlaced, deinterlacing off, ${{ matrix.path }} path, ${{ matrix.decoder }}"; cat interlaced.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
   # x64 and ARM give the same results end to end: every detector's scene list and per-frame stats on the main
   # comparison's clips, in-process (our FFmpeg build for each platform) and through BtbN's ffmpeg executable, written
@@ -819,7 +823,7 @@ jobs:
           # The LGPL converter too (dev-only build, as compare.py --fast-yuv): does it give x64's results on ARM?
           dotnet build -c Release -v q -p:WithFastYuv=true -o fastyuv src/ShotDetector.Cli
           FASTYUV=$PWD/fastyuv/shotdetect tools/arch-outputs.sh src/ShotDetector.Cli/bin/Release/net10.0/shotdetect "$PWD/native/${{ matrix.rid }}" out \
-            samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg samples/informational/*.mkv
+            samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg samples/informational/*.mkv samples/interlaced/*
 
       # Parallel detection on ARM, as the parity job checks it on x64: three chunks on every sample, byte for byte the
       # sequential result (all five detectors, stats, 0.7.4 and 0.7.3 mode), core and FastYuv paths, in-process.
@@ -830,7 +834,7 @@ jobs:
         run: |
           status=0
           for path in core fast-yuv; do
-            python3 tools/compare-parallel.py samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg \
+            python3 tools/compare-parallel.py samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg samples/interlaced/* \
               --chunks 3 --report parallel-$path.md $([ $path = fast-yuv ] && echo --fast-yuv) || status=1
             { echo "### Parallel against sequential on ARM, $path path"; cat parallel-$path.md; } >> "$GITHUB_STEP_SUMMARY"
           done

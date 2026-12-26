@@ -42,6 +42,10 @@ interpolating the chroma from where it sits: the 10-bit port runs those too, on 
 (swscale's 8-bit and 10-bit horizontal scalers then give the same 15-bit rows), with 4:2:2's one-tap vertical output
 (`yuv2bgr24_1`) for 4:2:2 (`IYuvOddHeightConverter`, which `SwscaleYuv420` implements; even widths).
 
+Frames flagged interlaced (and not deinterlaced) are converted field by field in ShotDetector's scenedetect 0.7.4 mode, as
+swscale does with `interl=-1` and OpenCV 5.1 always (`IYuvInterlacedConverter`, which `SwscaleYuv420` implements): each field is a
+picture of its own, by the unscaled converter where its height is even and the scaled path where it is odd.
+
 Each converter also says which chroma rows converting a row reads (`IYuvChromaRows`), so decoding in-process
 ShotDetector copies, and with `Yadif` deinterlaces, only the rows it converts, not whole frames.
 

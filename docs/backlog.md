@@ -15,10 +15,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: the one output of scenedetect 0.7.4, now the default mode, that ShotDetector lacks (#795); its `--stdin` is `-i -` here. compare-timeline.py checks the other exports' bytes the same way
   - Status: Open
 
-- Interlaced 4:2:0 as OpenCV 5.1 converts it (field by field), on every path: the executable (`scale=interl=-1`), in-process through FrameReader, FastYuv
-  - Why: with opencv-python 5.1.0.95 scenedetect analyses interlaced frames, and swscale converts each field on its own, so 4:2:0 chroma, and with it stats and now and then a cut, differs from ShotDetector's (2026-12-24, 576i clips made from the Sintel trailer: MPEG-2 and H.264 8-bit, stats only; H.264 10-bit, cuts too). ffmpeg's `interl=-1` gives OpenCV's bytes on the three 8-bit clips; on 10-bit 2% of the bytes still differ, by up to 11, not understood. 4:2:2 is already identical
-  - Status: Open (changes results on interlaced video, in the default mode or a new one: the owner decides)
-
 - Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x) when opencv-python's Linux wheels bundle FFmpeg 9
   - Why: scenedetect's frames come from OpenCV's FFmpeg; moving earlier risks bytes OpenCV doesn't give, and drops system FFmpeg 8 in-process
   - Status: Open (2026-11-23: the trigger fired, opencv-python-headless 5.1.0.95's Linux wheel bundles libavcodec 63.1.102, #786; after the parity row above, and once that shows what OpenCV 5.1's frames are)

@@ -40,7 +40,9 @@ public enum PySceneDetectVersion
     /// scenedetect 0.7.4 (the default): with <see cref="DetectionOptions.Crop"/>, the automatic downscale factor comes from
     /// the crop's own size (0.7.3: a pixel more each way, so scores and cuts can differ); save-images picks a shot's last
     /// image FrameMargin frames before its last frame, not before its end, and none past its last frame; content weights
-    /// that are negative, not finite or all zero are refused. Detection without a crop is 0.7.3's.
+    /// that are negative, not finite or all zero are refused. Frames flagged interlaced, not deinterlaced, are converted
+    /// field by field, as opencv-python 5.1 does (the older modes: as whole frames). Detection without a crop is otherwise
+    /// 0.7.3's.
     /// </summary>
     V0_7_4,
 }
@@ -496,7 +498,8 @@ public sealed record DetectionOptions
     /// <see cref="IYuv422Converter"/>: much faster on large video through the ffmpeg executable, same results, and x86's
     /// results on ARM. Also for yuv420p10le when it is an <see cref="IYuv420P10Converter"/>: x86's results on ARM, the
     /// same results on x64 (where it is slower than the default path on small video). Use SwscaleYuv420 from the
-    /// ShotDetector.FastYuv package (LGPL), which implements all three.
+    /// ShotDetector.FastYuv package (LGPL), which implements all three, and <see cref="IYuvInterlacedConverter"/> for
+    /// interlaced frames (without it, an interlaced file's frames are converted by FFmpeg).
     /// </summary>
     public IYuv420Converter? Yuv420Converter { get; init; }
 
