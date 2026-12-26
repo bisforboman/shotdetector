@@ -6,7 +6,7 @@ What's merged but not released yet is in changes/shotdetector/ (one file per pul
 From 2.1.0 on, FrameReader has its own versions and src/FrameReader/CHANGELOG.md; until then its changes are here,
 marked "FrameReader:".
 
-## 3.31.0 – 2026-12-25
+## 3.31.0 – 2026-12-26
 
 The default compatibility mode moves from scenedetect 0.7.2 to 0.7.4: cuts change only with a crop, some exports
 change (below), save-images picks each shot's last image a frame earlier, and interlaced video that isn't deinterlaced
