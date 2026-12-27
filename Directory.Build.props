@@ -21,7 +21,7 @@
     <Version>$(ShotDetectorVersion)</Version>
     <!-- The API guard (SDK package validation): packing fails on a breaking change against the last stable version on
          nuget.org (docs/decisions/, 2026-10-08). -->
-    <ApiBaselineVersion>3.30.0</ApiBaselineVersion>
+    <ApiBaselineVersion>3.31.0</ApiBaselineVersion>
     <!-- No vulnerable package, direct or transitive, in anything this repository builds or ships: restore fails on an
          advisory of any severity, locally, in CI, at pack and at release
          (docs/decisions/2026-11-06-vulnerable-packages.md). Fix one by moving the package in Directory.Packages.props,
