@@ -6,7 +6,8 @@ using System.Text;
 namespace ShotDetector;
 
 /// <summary>
-/// The shot list in editors' timeline formats, as scenedetect's save-edl, save-fcp, save-otio and save-qp
+/// The shot list in editors' timeline formats, as scenedetect's save-edl, save-fcp, save-otio, save-qp and
+/// save-chapters
 /// write them (byte for byte, except that the EDL's comment line names ShotDetector).
 /// </summary>
 public static class Timeline
@@ -267,6 +268,52 @@ public static class Timeline
     /// </summary>
     /// <param name="result">The detection result.</param>
     public static string ShotChanges(DetectionResult result) => string.Join('\n', result.Cuts.Select(c => c.SecondsText()));
+
+    /// <summary>
+    /// scenedetect 0.7.4's save-chapters: a chapter per shot in FFmpeg's metadata format (FFMETADATA1), which ffmpeg adds to
+    /// a video without re-encoding: <c>ffmpeg -i video.mp4 -i chapters.txt -map_chapters 1 -codec copy out.mp4</c>. Times
+    /// are the shots' exact ones rounded up to a millisecond, so a chapter never starts before its shot's first frame.
+    /// </summary>
+    /// <param name="result">The detection result.</param>
+    /// <param name="title">Each chapter's title: $SCENE_NUMBER is the shot's number, $VIDEO_NAME the video's name, $$ a '$'.</param>
+    public static string Chapters(DetectionResult result, string title = "Scene $SCENE_NUMBER")
+    {
+        var sb = new StringBuilder(";FFMETADATA1\n");
+        var values = new Dictionary<string, string> { ["VIDEO_NAME"] = VideoName(result) };
+        for (int i = 0; i < result.Shots.Count; i++)
+        {
+            values["SCENE_NUMBER"] = (i + 1).ToString(CultureInfo.InvariantCulture);
+            sb.Append(CultureInfo.InvariantCulture, $"[CHAPTER]\nTIMEBASE=1/1000\nSTART={Milliseconds(result.Shots[i].Start)}\nEND={Milliseconds(result.Shots[i].End)}\n");
+            sb.Append("title=").Append(EscapeMetadata(Export.Substitute(title, values))).Append('\n');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>The time's exact milliseconds, rounded up.</summary>
+    static BigInteger Milliseconds(FrameTime t)
+    {
+        var (num, den) = Exact(t);
+        var whole = BigInteger.DivRem(num * 1000, den, out var rest);
+        return rest.Sign > 0 ? whole + 1 : whole;
+    }
+
+    /// <summary>
+    /// scenedetect's _escape_ffmetadata: a backslash before each '\\', '=', ';', '#' and line break, and a space after one
+    /// that ends the value, which would escape the line's own end.
+    /// </summary>
+    internal static string EscapeMetadata(string value)
+    {
+        var sb = new StringBuilder();
+        foreach (char c in value)
+        {
+            if (c is '\\' or '=' or ';' or '#' or '\n' or '\r')
+                sb.Append('\\');
+            sb.Append(c);
+        }
+
+        return (value.EndsWith('\\') ? sb.Append(' ') : sb).ToString();
+    }
 
     /// <summary>
     /// YouTube's video chapters, for the video's description: a line per chapter, its start in whole seconds ("m:ss",

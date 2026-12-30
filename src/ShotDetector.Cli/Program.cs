@@ -87,6 +87,9 @@ const string Usage = """
           --save-keyframes <file>        Aegisub keyframes file, a line per cut (save-keyframes)
           --save-shotchanges <file>      Subtitle Edit's shot changes: each cut's time in seconds, a line per cut
                                          (SE: Video > Generate/import shot changes > Import). Not in scenedetect
+          --save-chapters <file>         A chapter per shot in FFmpeg's metadata format (save-chapters), for ffmpeg
+                                         -i <video> -i <file> -map_chapters 1 -codec copy <out>; --chapter-title <t>
+                                         (default "Scene $SCENE_NUMBER"; $VIDEO_NAME works too)
           --save-youtube-chapters <file> YouTube chapters for the description ("0:00 Chapter 1"), shots merged into
                                          chapters of --chapter-min-length <s> or more (default 10). Not in scenedetect
           --save-qp <file>               x264 QP file with a keyframe at each cut (save-qp); --qp-disable-shift
@@ -142,7 +145,8 @@ var waveformBits = FrameReader.WaveformBits.Sixteen;
 int? htmlWidth = null, htmlHeight = null;
 string? htmlPath = null;
 string? edlPath = null, edlTitle = null, edlReel = "AX", edlStart = null, fcpPath = null, fcpFormat = "fcpx";
-string? otioPath = null, otioName = null, qpPath = null, keyframesPath = null, shotChangesPath = null, chaptersPath = null;
+string? otioPath = null, otioName = null, qpPath = null, keyframesPath = null, shotChangesPath = null, chaptersPath = null, metadataPath = null;
+string chapterTitle = "Scene $SCENE_NUMBER";
 double chapterMinLength = 10;
 string? contactSheetPath = null;
 int contactSheetWidth = 320;
@@ -372,6 +376,12 @@ try
                 break;
             case "--contact-sheet-width":
                 contactSheetWidth = NextInt();
+                break;
+            case "--save-chapters":
+                metadataPath = Next();
+                break;
+            case "--chapter-title":
+                chapterTitle = Next();
                 break;
             case "--save-youtube-chapters":
                 chaptersPath = Next();
@@ -758,9 +768,9 @@ try
         ? null
         : Path.Combine(outputDir ?? "", path.Replace("$VIDEO_NAME", videoName).Replace("${VIDEO_NAME}", videoName));
     (csvPath, jsonPath, statsPath, imagesDir, htmlPath, splitDir) = (Out(csvPath), Out(jsonPath), Out(statsPath), Out(imagesDir), Out(htmlPath), Out(splitDir));
-    (edlPath, fcpPath, otioPath, qpPath, keyframesPath, shotChangesPath, chaptersPath) = (Out(edlPath), Out(fcpPath), Out(otioPath), Out(qpPath), Out(keyframesPath), Out(shotChangesPath), Out(chaptersPath));
+    (edlPath, fcpPath, otioPath, qpPath, keyframesPath, shotChangesPath, chaptersPath, metadataPath) = (Out(edlPath), Out(fcpPath), Out(otioPath), Out(qpPath), Out(keyframesPath), Out(shotChangesPath), Out(chaptersPath), Out(metadataPath));
     contactSheetPath = Out(contactSheetPath);
-    foreach (var file in new[] { csvPath, jsonPath, statsPath, htmlPath, edlPath, fcpPath, otioPath, qpPath, keyframesPath, shotChangesPath, chaptersPath, contactSheetPath })
+    foreach (var file in new[] { csvPath, jsonPath, statsPath, htmlPath, edlPath, fcpPath, otioPath, qpPath, keyframesPath, shotChangesPath, chaptersPath, metadataPath, contactSheetPath })
     {
         if (file is not null && Path.GetDirectoryName(Path.GetFullPath(file)) is { } dir)
             Directory.CreateDirectory(dir);
@@ -828,6 +838,8 @@ try
         File.WriteAllText(keyframesPath, Timeline.Keyframes(result));
     if (shotChangesPath is not null)
         File.WriteAllText(shotChangesPath, Timeline.ShotChanges(result));
+    if (metadataPath is not null)
+        File.WriteAllText(metadataPath, Timeline.Chapters(result, chapterTitle));
     if (chaptersPath is not null)
         File.WriteAllText(chaptersPath, Timeline.YouTubeChapters(result, chapterMinLength));
     if (splitDir is not null)
@@ -1064,6 +1076,7 @@ void ApplyConfig(Config c)
     fcpFormat = c.Get("save-fcp", "format") is { } ff ? ff.ToLowerInvariant().Replace("fcpformat.", "") : fcpFormat;
     otioName = c.Get("save-otio", "name") ?? otioName;
     otioAudio = c.Bool("save-otio", "audio") ?? otioAudio;
+    chapterTitle = c.Get("save-chapters", "title") ?? chapterTitle;
     qpShift = !(c.Bool("save-qp", "disable-shift") ?? !qpShift);
 }
 

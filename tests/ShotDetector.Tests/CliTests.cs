@@ -53,6 +53,29 @@ public class CliTests(Clips clips) : IClassFixture<Clips>
         Assert.Matches($@"\|\s+1\s+\|\s+1 \| 00:00:00.000 \|\s+{cut} \|", output);
     }
 
+    // --save-chapters writes Timeline.Chapters, titled by --chapter-title or the config file's [save-chapters].
+    [Fact]
+    public void SaveChaptersTakesItsTitleFromTheConfigUnlessGiven()
+    {
+        string dir = Directory.CreateTempSubdirectory("shotdetect-save-chapters-").FullName;
+        try
+        {
+            string config = Path.Combine(dir, "scenedetect.cfg"), path = Path.Combine(dir, "chapters.txt");
+            File.WriteAllText(config, "[save-chapters]\ntitle = $VIDEO_NAME $SCENE_NUMBER\n");
+            foreach (var (args, title) in new[] { (Array.Empty<string>(), "three 3"), (["--chapter-title", "Part $SCENE_NUMBER"], "Part 3") })
+            {
+                var (exitCode, _, err) = Run(["-i", clips.ThreeShots, "-d", "content", "-q", "--config", config, "--save-chapters", path, .. args]);
+                Assert.True(exitCode == 0, err);
+                Assert.DoesNotContain("save-chapters", err);
+                Assert.EndsWith($"START=4000\nEND=6000\ntitle={title}\n", File.ReadAllText(path));
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     // --version prints the package's version (the library's: both take ShotDetectorVersion), without the "+commit".
     [Fact]
     public void VersionPrintsTheVersion()

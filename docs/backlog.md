@@ -11,10 +11,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 ## Next
 
-- `--save-chapters <file>` and `Timeline.Chapters`: scenedetect 0.7.4's `save-chapters`, the shots as chapters in FFmetadata (`ffmpeg -i video -i chapters.txt -map_chapters 1 -codec copy out.mp4`), byte-identical, with its title template and the config file's `[save-chapters]`
-  - Why: the one output of scenedetect 0.7.4, now the default mode, that ShotDetector lacks (#795); its `--stdin` is `-i -` here. compare-timeline.py checks the other exports' bytes the same way
-  - Status: Open
-
 - Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x) when opencv-python's Linux wheels bundle FFmpeg 9
   - Why: scenedetect's frames come from OpenCV's FFmpeg; moving earlier risks bytes OpenCV doesn't give, and drops system FFmpeg 8 in-process
   - Status: Open (2026-11-23: the trigger fired, opencv-python-headless 5.1.0.95's Linux wheel bundles libavcodec 63.1.102, #786; after the parity row above, and once that shows what OpenCV 5.1's frames are)

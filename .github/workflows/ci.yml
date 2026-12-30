@@ -650,7 +650,7 @@ jobs:
         if: needs.changes.outputs.docs_only != 'true' && (matrix.scenedetect == '0.7.4' && matrix.path == 'core' && matrix.part == 'more')
         run: dotnet build -c Release -v q src/ShotDetector.Cli
 
-      # save-edl, save-fcp (fcpx and fcp7), save-otio and save-qp must be byte-identical. Once: the exports don't
+      # save-edl, save-fcp (fcpx and fcp7), save-otio, save-qp and save-chapters must be byte-identical. Once: the exports don't
       # depend on the frame pipeline.
       - name: Compare timeline exports with scenedetect's
         if: needs.changes.outputs.docs_only != 'true' && (matrix.scenedetect == '0.7.4' && matrix.path == 'core' && matrix.part == 'more')
