@@ -6,6 +6,24 @@ What's merged but not released yet is in changes/shotdetector/ (one file per pul
 From 2.1.0 on, FrameReader has its own versions and src/FrameReader/CHANGELOG.md; until then its changes are here,
 marked "FrameReader:".
 
+## 3.32.0 – 2026-12-30
+
+scenedetect 0.7.4's save-chapters, the one output of it that was missing, and FFmpeg decoder options for
+callers who accept inexact decoding. Default results are unchanged.
+
+### New
+
+- `--save-chapters <file>` and `Timeline.Chapters`: scenedetect 0.7.4's `save-chapters`, a chapter per shot in FFmpeg's
+  metadata format, byte-identical, to add to the video without re-encoding (`ffmpeg -i video.mp4 -i chapters.txt
+  -map_chapters 1 -codec copy out.mp4`). `--chapter-title`, or the config file's `[save-chapters] title`, sets the titles
+  (issue #795).
+- `DetectionOptions.CodecOptions`: FFmpeg decoder options passed to the video's decoder, in-process and with the
+  executable, for callers who accept inexact decoding (`skip_loop_filter` = `all`, `lowres`, `skip_frame`). Results can
+  then differ from PySceneDetect's, which `DetectionResult.Warnings` says; a name the decoder doesn't have is an
+  `ArgumentException` (issue #810).
+- `DecodeThreads` and the README say what a decoder thread costs in memory, and that in a container without a CPU limit
+  the default follows the node's CPUs, not the container's request (issue #811). The default is unchanged.
+
 ## 3.31.0 – 2026-12-26
 
 The default compatibility mode moves from scenedetect 0.7.2 to 0.7.4: cuts change only with a crop, some exports
