@@ -292,6 +292,7 @@ internal sealed partial class VideoReader
     readonly bool _deinterlace;        // DeinterlaceMode.On, or Auto with an interlaced stream
     readonly bool _byField;            // frames flagged interlaced are converted field by field (ConvertsByField)
     readonly int? _decodeThreads;
+    readonly Dictionary<string, string> _codecOptions = []; // DetectionOptions.CodecOptions, checked
     readonly int _frameBuffers;
     readonly int? _convertThreads;
     string[] _inputOptions;            // ffmpeg/ffprobe options for the input (an image sequence's rate)
@@ -536,6 +537,7 @@ internal sealed partial class VideoReader
         _decoding = new Decoding(this);
         _ffmpegResize = o.FfmpegResize;
         _decodeThreads = o.DecodeThreads;
+        _codecOptions = CheckedCodecOptions(o.CodecOptions);
         _frameBuffers = o.FrameBuffers;
         _convertThreads = o.ConvertThreads;
         _fullFrames = o.FullFrames;
@@ -1066,6 +1068,83 @@ internal sealed partial class VideoReader
     /// </summary>
     internal static string[] IdctOptions(string codec, bool? xvidIdct = null) =>
         codec is "mpeg1video" or "mpeg2video" or "mjpeg" || (codec == "mpeg4" && xvidIdct == false) ? ["-idct", "simple"] : [];
+
+    /// <summary>The decoder's options: the caller's (<see cref="DetectionOptions.CodecOptions"/>) over <see cref="IdctOptions"/>.</summary>
+    Dictionary<string, string> DecoderOptions()
+    {
+        var options = new Dictionary<string, string>(_codecOptions);
+        if (IdctOptions(Codec, _xvidIdct) is [var name, var value])
+            options.TryAdd(name[1..], value);
+        return options;
+    }
+
+    /// <summary>
+    /// <see cref="DecoderOptions"/> as the ffmpeg executable's arguments. Its command line would take any name it knows (<c>ss</c>
+    /// seeks, <c>t</c> stops early), so the caller's must be among the options ffmpeg lists for decoders; one another
+    /// decoder has is refused once ffmpeg says that this one didn't use it (<see cref="UnusedCodecOption"/>).
+    /// </summary>
+    string[] DecoderArgs(CancellationToken cancellationToken)
+    {
+        if (_codecOptions.Count > 0)
+        {
+            var known = DecoderOptionsByFfmpeg.GetOrAdd(FfmpegExe,
+                exe => ParseDecoderOptions(Run(exe, ["-hide_banner", "-h", "full"], cancellationToken, failure: ShotDetectionError.FfmpegNotFound)));
+            foreach (string name in _codecOptions.Keys)
+            {
+                if (!known.Contains(name))
+                    throw NoSuchCodecOption(name);
+            }
+        }
+
+        return [.. DecoderOptions().SelectMany(o => new[] { "-" + o.Key, o.Value })];
+    }
+
+    static readonly ConcurrentDictionary<string, HashSet<string>> DecoderOptionsByFfmpeg = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The video decoding options in <c>ffmpeg -h full</c>: libavcodec's sections, which come before libavformat's (its
+    /// demuxers mark some of theirs the same way).
+    /// </summary>
+    internal static HashSet<string> ParseDecoderOptions(string help)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        bool codecs = false;
+        foreach (string line in help.Split('\n'))
+        {
+            if (line.StartsWith("AVCodecContext AVOptions:", StringComparison.Ordinal))
+                codecs = true;
+            else if (line.StartsWith("AVFormatContext AVOptions:", StringComparison.Ordinal))
+                break;
+            else if (codecs && DecoderOptionLine().Match(line) is { Success: true } option)
+                names.Add(option.Groups[1].Value);
+        }
+
+        return names;
+    }
+
+    /// <summary>The caller's codec options, copied; the ones that are options of ours are refused.</summary>
+    static Dictionary<string, string> CheckedCodecOptions(IReadOnlyDictionary<string, string>? options)
+    {
+        var copy = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, value) in options ?? new Dictionary<string, string>())
+        {
+            if (name == "threads")
+                throw new ArgumentException("CodecOptions can't set threads: use DecodeThreads.");
+            if (name == "max_pixels")
+                throw new ArgumentException("CodecOptions can't set max_pixels, the limit on a frame's size.");
+            copy.Add(name, value ?? throw new ArgumentException($"CodecOptions: {name} has no value."));
+        }
+
+        return copy;
+    }
+
+    static ArgumentException NoSuchCodecOption(string name) => new($"CodecOptions: this video's decoder has no option {name}.");
+
+    /// <summary><see cref="DetectionResult.Warnings"/>' line for a run with <see cref="DetectionOptions.CodecOptions"/>, else null.</summary>
+    internal string? CodecOptionsWarning => _codecOptions.Count == 0
+        ? null
+        : "decoded with CodecOptions (" + string.Join(", ", _codecOptions.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"))
+            + "): the results can differ from PySceneDetect's";
 
     /// <summary>MPEG-4 Part 2: whether FFmpeg's decoder takes the Xvid IDCT for this input; null for other codecs or when not known.</summary>
     internal bool? UsesXvidIdct => _xvidIdct;
@@ -1880,7 +1959,7 @@ internal sealed partial class VideoReader
 
         // Rotated as OpenCV does (Turn), not by ffmpeg's autorotate; not cropped to the container's clean aperture either.
         string[] args = ["-v", "info", "-nostats", .. noStdin, "-y",
-            "-threads", $"{DecodeThreads}", .. seek, .. _inputOptions, .. IdctOptions(Codec, _xvidIdct), .. MaxPixels,
+            "-threads", $"{DecodeThreads}", .. seek, .. _inputOptions, .. DecoderArgs(cancellationToken), .. MaxPixels,
             .. IgnoreContainerCropping(FfmpegExe, cancellationToken), "-noautorotate", "-i", _path,
             .. mapInputs, .. sampled ? Array.Empty<string>() : ["-map", "0:v:0"], "-fps_mode", "passthrough", .. limit];
 
@@ -1944,6 +2023,7 @@ internal sealed partial class VideoReader
         int packetMark = _livePackets.Count; // what a restart after a siting change found already (kept)
 
         var log = new System.Text.StringBuilder();
+        string? unusedOption = null; // said before the first frame
 
         // stderr: the frames' timestamps come out of it, and anything else is kept for errors.
         var stderr = Task.Run(() =>
@@ -2047,6 +2127,9 @@ internal sealed partial class VideoReader
                         startMicros = start;
                         firstInput = false;
                     }
+
+                    if (_codecOptions.Count > 0 && UnusedCodecOption().Match(line) is { Success: true } unused)
+                        unusedOption = unused.Groups[1].Value;
 
                     if (log.Length < 16_000 && !line.StartsWith("  ") && !line.StartsWith("Input #") && !line.StartsWith("Output #") && !line.StartsWith("Stream mapping"))
                         log.AppendLine(line);
@@ -2154,6 +2237,8 @@ internal sealed partial class VideoReader
                 // The frame's timestamp precedes it on stderr; without one the frame can't be placed.
                 if (!livePts.TryTake(out var info, Timeout.Infinite, cancel.Token))
                     throw Failed(ShotDetectionError.DecodeFailed, $"ffmpeg gave no timestamp for frame {_livePts.Count + _livePackets.Count}: {stderr.Result}");
+                if (unusedOption is { } unused)
+                    throw NoSuchCodecOption(unused);
                 long pts = info.Pts;
 
                 // The seek landed after the wanted frame: again from further back.
@@ -2386,6 +2471,14 @@ internal sealed partial class VideoReader
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\] n:\s*\d+ pts:\s*(-?\d+) .* s:(\d+x\d+) ")]
     private static partial System.Text.RegularExpressions.Regex ShowInfoLine();
+
+    // An option line of ffmpeg -h full whose flags say decoding (D) and video (V).
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s+-(\S+)\s+<\w+>\s+.D.V")]
+    private static partial System.Text.RegularExpressions.Regex DecoderOptionLine();
+
+    // ffmpeg's warning for an option of a decoder other than the one it opened.
+    [System.Text.RegularExpressions.GeneratedRegex(@"Codec AVOption (\S+) .*has not been used for any stream")]
+    private static partial System.Text.RegularExpressions.Regex UnusedCodecOption();
 
     [System.Text.RegularExpressions.GeneratedRegex(@" fmt:(\S+) ")]
     private static partial System.Text.RegularExpressions.Regex FormatField();

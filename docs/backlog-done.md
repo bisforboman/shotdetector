@@ -1265,3 +1265,11 @@ The plan, with why and what stays: docs/frame-reader-product.md. One repository;
   - Why: with opencv-python 5.1.0.95 scenedetect analyses interlaced frames, and swscale converts each field on its own, so 4:2:0 chroma, and with it stats and now and then a cut, differs from ShotDetector's (2026-12-24, 576i clips made from the Sintel trailer: MPEG-2 and H.264 8-bit, stats only; H.264 10-bit, cuts too). ffmpeg's `interl=-1` gives OpenCV's bytes on the three 8-bit clips; on 10-bit 2% of the bytes still differ, by up to 11, not understood. 4:2:2 is already identical
   - Status: **Done (2026-12-25)**: in the 0.7.4 mode, every path, 4:2:2 at odd field heights too; needed FrameReader 2.29.0's `Interlaced`. The 10-bit bytes that differed were chroma siting: ffmpeg's command line drops it, `in_chroma_loc` gives OpenCV's. 4:2:0 of a height of 4n + 2 stays converted whole (docs/decisions/2026-12-25-interlaced-field-by-field.md)
 - Set the API baseline to ShotDetector 3.31.0 once nuget.org serves it (#807)
+
+- `DetectionOptions.CodecOptions`: FFmpeg's decoder options passed through, on both decoders (#810)
+  - Why: callers who accept inexact decoding can try `skip_loop_filter`, `lowres` or `skip_frame` on their own material without a release each time; ours measured little for h264 (docs/decisions/2026-10-27-fast-mode.md)
+  - Status: **Done (2026-12-30)**: refused names alike on both paths, a line in `Warnings`; not on the CLI (docs/decisions/2026-12-30-codec-options.md)
+
+- The default decoder threads in containers without a CPU limit: document, and measure the doubling again (#811)
+  - Why: `Environment.ProcessorCount` is the node's count there, so a small job decodes with up to 16 threads
+  - Status: **Done (2026-12-30)**: documented; the owner keeps the doubling (docs/decisions/2026-12-30-decoder-threads-in-containers.md)
