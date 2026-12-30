@@ -436,9 +436,23 @@ public sealed record DetectionOptions
     /// the CPUs (at most 16) for a decoder that decodes several frames at once (h264, HEVC) with frames up to 1920 x
     /// 1080. Clean video decodes the same with any count; damaged video's concealment differs from run to run at any
     /// count above one, in scenedetect too. Read in chunks (<see cref="Mode"/>), the count is shared out among the
-    /// chunks.
+    /// chunks. Every thread of h264 and HEVC holds a decoded frame or two: about 7 MB each at 1080p in-process, 25 MB at
+    /// 2160p. The CPUs available are <see cref="Environment.ProcessorCount"/>, which follows a container's CPU limit but
+    /// not its request: without a limit it is the node's count, so set this (or <c>DOTNET_PROCESSOR_COUNT</c>, which the
+    /// chunks follow too) to what the job should use.
     /// </summary>
     public int? DecodeThreads { get; init; }
+
+    /// <summary>
+    /// FFmpeg decoder options for the video, as ffmpeg's before <c>-i</c> without the dash, on both decoders:
+    /// <c>skip_loop_filter</c> = <c>all</c> decodes h264 and HEVC without deblocking, for example. For cheaper, inexact
+    /// decoding: they can change the decoded frames, so results can differ from PySceneDetect, and a run with any says so
+    /// in <see cref="DetectionResult.Warnings"/>. One that drops frames (<c>skip_frame</c>) leaves the others their own
+    /// times and frame numbers, and a cut in the frames dropped is found at the next one given. A name this video's
+    /// decoder doesn't have is an <see cref="ArgumentException"/>, as are <c>threads</c>
+    /// (<see cref="DecodeThreads"/>) and <c>max_pixels</c> (a limit of its own). None by default.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? CodecOptions { get; init; }
 
     /// <summary>
     /// Whether a long local file is detected on several cores at once, with exactly the result of a sequential run:
@@ -886,7 +900,7 @@ public static partial class ShotDetection
     /// yadif holds them, deinterlaced before they are turned). Not available
     /// (an <see cref="ArgumentException"/>): <see cref="DetectionOptions.FfmpegResize"/>. Ignored, as nothing
     /// is decoded here: <see cref="DetectionOptions.Decoder"/>, <see cref="DetectionOptions.FfmpegDirectory"/>,
-    /// <see cref="DetectionOptions.DecodeThreads"/>, <see cref="DetectionOptions.Streaming"/>,
+    /// <see cref="DetectionOptions.DecodeThreads"/>, <see cref="DetectionOptions.CodecOptions"/>, <see cref="DetectionOptions.Streaming"/>,
     /// <see cref="DetectionOptions.ProbeBytes"/>; the frames are read once, in order (<see cref="DetectionMode.Parallel"/>
     /// is told why it read sequentially). The result has no <see cref="DetectionResult.VideoPath"/>, so the exports that
     /// cut the file (images, clips) aren't available; the CSVs, timelines and stats are.
@@ -1397,6 +1411,7 @@ public static partial class ShotDetection
         }
 
         WarnHls();
+        Warn(video.CodecOptionsWarning);
         foreach (string warning in prescored?.Warnings ?? [])
             Warn(warning);
         IReadOnlyList<FrameReader.ToneSegment>? tone = null;

@@ -608,5 +608,12 @@
         @{ File = 'src/ShotDetector.FastYuv/SwscaleFields.cs'; Find = '(2 * (y >> 2)) + (y & 1)'; Replace = 'y >> 1'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
         @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = '(vChrPos + 256) >> 1'; Replace = 'vChrPos >> 1'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
         @{ File = 'src/ShotDetector.FastYuv/SwscaleYuv420P10.cs'; Find = 'height - (byField ? 4 : 2)'; Replace = 'height - 2'; Tests = 'InterlacedTests.ConvertedFieldByFieldFrom074' }
+
+        # DetectionOptions.CodecOptions: the caller's over ours, said in the warnings; the executable refuses names that
+        # aren't decoding options (ss would seek) and those of another decoder
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'options.TryAdd(name[1..], value);'; Replace = 'options[name[1..]] = value;'; Tests = 'CodecOptionsTests.TheCallersIdctReplacesOurs' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'if (!known.Contains(name))'; Replace = 'if (false)'; Tests = 'CodecOptionsTests.ANameTheDecoderDoesntHaveIsRefused' }
+        @{ File = 'src/ShotDetector/VideoReader.cs'; Find = 'if (unusedOption is { } unused)'; Replace = 'if (unusedOption is { } unused && false)'; Tests = 'CodecOptionsTests.ANameTheDecoderDoesntHaveIsRefused' }
+        @{ File = 'src/ShotDetector/ShotDetection.cs'; Find = 'Warn(video.CodecOptionsWarning);'; Replace = ''; Tests = 'CodecOptionsTests.ARunWithThemSaysSo' }
     )
 }

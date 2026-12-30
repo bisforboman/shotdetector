@@ -468,8 +468,15 @@ How it keeps up while computing exactly what OpenCV and scenedetect compute:
   them; with the executable, ffmpeg's `remap` filter keeps just those, or whole frames when that is cheaper);
 - the resize, BGR to HSV and the frame differences are vectorised (AVX2), with the same integer arithmetic;
 - decoding overlaps scoring, with all the CPUs (at most 16) as decoder threads, as OpenCV, or twice the CPUs (at most
-  16) for frame-threaded decoders (h264, HEVC) up to 1080p (`--threads` to change);
+  16) for frame-threaded decoders (h264, HEVC) up to 1080p (`--threads` to change; in a container without a CPU limit,
+  see below);
   HD video read sequentially in-process also converts its frames on a thread apart from the decoding one.
+
+**In a container without a CPU limit**, .NET sees all of the node's CPUs: a limit is followed, a request isn't. A job
+that requests 2 CPUs on an 8-CPU node then decodes 1080p h264 with 16 threads. The results are the same (damaged video
+aside), but each decoder thread holds its own frames (about 7 MB at 1080p in-process, 25 MB at 2160p) and more threads
+cost a little more CPU time. Set a CPU limit, `DOTNET_PROCESSOR_COUNT` (which the number of chunks follows too), or the
+decoder threads alone with `--threads` (`DetectionOptions.DecodeThreads`).
 
 **Parallel detection**, the default for `Detect` and the CLI from 4 CPUs on, scores a long local file in chunks on
 several cores at once (half the CPUs, at most 4 chunks, for files of two minutes or more), then runs the cut decisions
@@ -508,6 +515,12 @@ less CPU); there its point is ARM, where it gives x86's results.
   ffmpeg's bilinear scaler downscale instead. It's faster and averages over the whole footprint,
   whereas cv2 samples only 2x2 pixels and aliases. Content_val therefore comes out lower on fine
   detail, and cuts can differ.
+- **Decoder options** (`DetectionOptions.CodecOptions`, none by default) go to FFmpeg's decoder as they are, on both
+  decoders, for callers who accept inexact decoding: `skip_loop_filter` = `all` leaves out h264's and HEVC's deblocking,
+  `lowres` = `1` decodes MPEG-2 at half size, `skip_frame` drops frames (the others keep their times and numbers). The
+  decoded pictures change, so stats and cuts can differ from scenedetect's, and `DetectionResult.Warnings` says that
+  they were set. On our test films leaving out the loop filter saved little and added false cuts
+  (docs/decisions/2026-10-27-fast-mode.md): measure on your own material.
 - **Colour conversion follows the video's colour tags** (BT.709, BT.2020, full range, ...;
   BT.601 limited range when untagged), as OpenCV does with FFmpeg 8 and 9. opencv-python's wheels for
   Linux follow the tags, and so do the ones for Windows since 5.1.0.95 (FFmpeg 9). The Windows wheel

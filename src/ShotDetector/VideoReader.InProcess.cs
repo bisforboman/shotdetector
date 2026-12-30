@@ -328,7 +328,7 @@ internal sealed partial class VideoReader
                     Deinterlace = _deinterlace,
                     RowDeinterlacer = _yadif,
                     InputOptions = InProcessProbe.Options(_inputOptions),
-                    CodecOptions = IdctOptions(Codec, _xvidIdct) is [var name, var value] ? new Dictionary<string, string> { [name[1..]] = value } : null,
+                    CodecOptions = DecoderOptions(),
                     CancellationToken = stop.Token, // the caller's, ours when the caller stops iterating, or the conversion thread failing
 
                     // Rotated as OpenCV rotates (FrameWriter): by the display matrix's angle alone, after converting.
