@@ -89,7 +89,7 @@ sealed class Config
         "split-video.copy", "split-video.high-quality", "split-video.rate-factor", "split-video.preset", "split-video.args",
         "split-video.filename", "save-html.no-images", "save-html.image-width", "save-html.image-height",
         "save-edl.title", "save-edl.reel", "save-edl.start-timecode", "save-fcp.format", "save-otio.name", "save-otio.audio",
-        "save-qp.disable-shift",
+        "save-qp.disable-shift", "save-chapters.title",
     };
 
     /// <summary>Keys in the file that ShotDetector doesn't have (they're ignored).</summary>

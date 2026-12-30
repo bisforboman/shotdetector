@@ -116,6 +116,7 @@ public class KeepPositionsTests(KeepPositionsClips clips) : IClassFixture<KeepPo
         Shots.Html(r.Shots),
         Timeline.Edl(r),
         Timeline.Qp(r),
+        Timeline.Chapters(r),
         Timeline.ShotChanges(r),
 
         r.FrameCount.ToString(System.Globalization.CultureInfo.InvariantCulture),

@@ -1047,6 +1047,9 @@ public class VideoTests(Clips clips) : IClassFixture<Clips>
         Assert.EndsWith("003  B01 V     C        00:00:04:00 00:00:06:00 00:00:04:00 00:00:06:00\n", edl);
         Assert.Contains("01:00:02:00", Timeline.Edl(r, startTimecode: "01:00:00:00"));
         Assert.Equal("0 I -1\n50 I -1\n100 I -1\n", Timeline.Qp(r));
+        Assert.Equal(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=Scene 1\n"
+            + "[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=4000\ntitle=Scene 2\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=4000\nEND=6000\ntitle=Scene 3\n",
+            Timeline.Chapters(r));
         Assert.Equal("# keyframe format v1\nfps 0\n0\n50\n100\n", Timeline.Keyframes(r));
         string fcpx = Timeline.Fcpx(r);
         Assert.Contains("<format id=\"r1\" name=\"FFVideoFormat240p2500\" frameDuration=\"1/25s\" width=\"320\" height=\"240\"/>", fcpx);

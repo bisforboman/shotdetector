@@ -365,6 +365,10 @@ shotdetect -i video.mp4 --save-images thumbs --save-html thumbs/video-Scenes.htm
   As scenedetect 0.7.3, the OTIO clips' available range is the video's length (0.7.2: 1980 frames whatever the
   length) and the EDL counts frames at the nominal rate (24 a timecode second at 23.976 fps). In the library:
   `Timeline.Edl`, `Fcpx`, `Fcp7`, `Otio`, `Qp`.
+- `--save-chapters <file>` writes a chapter per shot in FFmpeg's metadata format, byte-identical to scenedetect 0.7.4's
+  `save-chapters`. ffmpeg adds them to the video without re-encoding:
+  `ffmpeg -i video.mp4 -i chapters.txt -map_chapters 1 -codec copy out.mp4`. `--chapter-title <t>` changes the titles
+  (`Scene $SCENE_NUMBER` by default; `$VIDEO_NAME` works too). In the library: `Timeline.Chapters`.
 - `--save-shotchanges <file>` writes the cuts for [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit) (not a
   scenedetect output): each cut's time in seconds, one per line (`12.480`), the format of SE's own `.shotchanges`
   files. In SE: Video, Generate/import shot changes, Import, then the file; SE4 and SE5 read it as seconds (the `.`

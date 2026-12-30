@@ -523,6 +523,10 @@
         # --save-shotchanges: Subtitle Edit reads a plain list as seconds only when it has a '.', so whole seconds keep theirs
         @{ File = 'src/ShotDetector/Timeline.cs'; Find = 'result.Cuts.Select(c => c.SecondsText())'; Replace = 'result.Cuts.Select(c => c.Seconds.ToString(CultureInfo.InvariantCulture))'; Tests = 'ShotChangesTests' }
 
+        # --save-chapters: exact milliseconds rounded up, and FFmetadata's escapes, as scenedetect 0.7.4
+        @{ File = 'src/ShotDetector/Timeline.cs'; Find = 'return rest.Sign > 0 ? whole + 1 : whole;'; Replace = 'return whole;'; Tests = 'ChaptersTests.TimesRoundUpToAMillisecond' }
+        @{ File = 'src/ShotDetector/Timeline.cs'; Find = '? sb.Append('' '') : sb)'; Replace = '? sb : sb)'; Tests = 'ChaptersTests.SpecialCharactersAreEscaped' }
+
         # --save-youtube-chapters: YouTube's rules (each chapter 10 s or more, the last one too, at least three) and the
         # cut times rounded up from their milliseconds
         @{ File = 'src/ShotDetector/Timeline.cs'; Find = 'if (t - starts[^1] >= minLength)'; Replace = 'if (t - starts[^1] > minLength)'; Tests = 'YouTubeChaptersTests' }
