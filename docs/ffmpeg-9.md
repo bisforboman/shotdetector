@@ -1,6 +1,7 @@
 # Moving to FFmpeg 9's libraries
 
-Status: proposed (2026-12-30), waiting for the owner's choices below. No migration code yet. The backlog's FFmpeg 9 row
+Status: decided (2026-12-30): support FFmpeg 8 and 9, as FrameReader 3.0.0 and ShotDetector 4.0.0
+([decision](decisions/2026-12-30-ffmpeg-8-and-9.md)). No migration code yet; step 1 is next. The backlog's FFmpeg 9 row
 points here; FrameReader's backlog has the same row under Waiting.
 
 ## Why now
@@ -35,46 +36,44 @@ points here; FrameReader's backlog has the same row under Waiting.
 Not tried: Windows, macOS, ARM, musl, our own native build on FFmpeg 9, Native AOT, the hash detector against
 scenedetect, chunked runs on the real-world films, speed.
 
-## What users lose
+## What changes for users
 
-With only FFmpeg 8's shared libraries installed, `Auto` falls back to the ffmpeg executable: the same results, slower, and
-an error where there is no executable. `--decoder inprocess` stops with an error. Anyone using FrameReader.Native, the
-CLI tool or the release binaries gets the new libraries with the update and notices nothing. The executable keeps
-working with FFmpeg 8 and 9.
+In-process decoding keeps working with a system FFmpeg 8 and starts working with a system FFmpeg 9. FrameReader.Native, the
+CLI tool and the release binaries move to FFmpeg 9 (assumed: shipping both would double their size, and the CVE reason
+only holds for 9). The executable keeps working with either.
 
-## Choices
+## How to support both (open: step 2 settles it)
 
-1. **Move, support both, or stay?**
-   - *Move everything to 9* (recommended): one set of bindings and one native build.
-   - Support 8 and 9: the source compiles against both bindings, but they lay structs out differently, so it takes two
-     builds of FrameReader, picked at run time, each tested. A permanent cost for people who install FFmpeg 8 themselves.
-   - Stay on 8.1: nothing breaks and results stay identical, but the CVEs without an 8.1 fix stay.
-2. **Versions?**
-   - *FrameReader 3.0.0 and ShotDetector 4.0.0* (recommended). FrameReader needs its major: released ShotDetectors accept
-     FrameReader up to 3.0, so a 2.x on FFmpeg 9 could be installed under them and break them. ShotDetector 4.0 because
-     system FFmpeg 8 stops loading, and its own FrameReader and FFmpeg.AutoGen ranges move to new majors. The obsolete
-     scenedetect 0.7.1 and 0.7.2 modes and other `[Obsolete]` members can then go, as their messages promise.
-   - ShotDetector 3.33.0 on FrameReader 3.0.0: no major for users of the CLI, but a breaking change in a minor.
+FFmpeg.AutoGen 8 and 9 lay structs out differently, have the same assembly name, and NuGet gives an application one
+version of a package. The source compiles against both, and neither product's public API should need AutoGen's types
+(ShotDetector itself calls it in a few places). To compare:
+
+- FrameReader compiled twice, each copy with its own bindings, behind one public API that picks by the libraries it finds.
+  Needs the two AutoGen assemblies under different names, which its licence and Native AOT must allow.
+- One build, with accessors of our own for the struct fields whose place differs. No second assembly, but every such
+  field has to be found, and a missed one reads wrong memory silently.
 
 ## Steps
 
 In FrameReader (its own repository):
 
 1. Run its CVE check against the FFmpeg 9 release to be used, and compare it with 8.1.4's. If 9 closes few of them, come
-   back to choice 1 before going on.
-2. The native build on FFmpeg 9 for all five platforms, with the libraries' new names (avcodec 63, avformat 63,
+   back to the owner before going on.
+2. A prototype of the two ways above, trimmed and Native AOT included; the owner chooses.
+3. The native build on FFmpeg 9 for all five platforms, with the libraries' new names (avcodec 63, avformat 63,
    avutil 61, swscale 10, swresample 7, avfilter 12).
-3. FFmpeg.AutoGen `[9.0.1.1, 10.0.0)`, the `tls_verify` fix, the PNG and Widevine differences, the tests above, the library versions in
+4. The chosen way, the `tls_verify` fix, the PNG and Widevine differences, the tests above, the library versions in
    error messages and docs, and the hand-written struct layouts checked (AVBPrint, the Dolby Vision record,
    AVIOContext on Windows).
-4. Prerelease 3.0.0.
+5. Its tests on both versions' libraries in CI, then prerelease 3.0.0.
 
 Here:
 
-5. A branch on that prerelease: AutoGen's range, the tests, the texts that name FFmpeg 8. CI's in-process jobs on 9.0,
-   and one job kept on an FFmpeg 8 executable, which stays supported.
-6. The whole comparison: samples, real-world films, ARM, Windows and macOS, FastYuv's bytes, and the weekly
+6. A branch on that prerelease: its own AutoGen calls, the tests, the texts that name FFmpeg 8. CI's in-process jobs and the
+   scenedetect comparison on both versions' libraries.
+7. The whole comparison: samples, real-world films, ARM, Windows and macOS, FastYuv's bytes, and the weekly
    benchmark before and after.
-7. Interlaced 4:2:0 of 486 lines stays as documented (converted whole) unless FFmpeg 9 has settled what it does there
+8. Interlaced 4:2:0 of 486 lines stays as documented (converted whole) unless FFmpeg 9 has settled what it does there
    ([2026-12-25](decisions/2026-12-25-interlaced-field-by-field.md)).
-8. FrameReader 3.0.0, then ShotDetector's release, both when the owner says so.
+9. FrameReader 3.0.0, then ShotDetector 4.0.0 without the obsolete scenedetect 0.7.1 and 0.7.2 modes, both when the owner
+   says so.
