@@ -25,10 +25,11 @@ points here; FrameReader's backlog has the same row under Waiting.
 
 | Failures | Cause | Work |
 |---|---|---|
-| 20 | FFmpeg 9's command line no longer has `-top`, which the tests make interlaced clips with | another way to flag the field order in the tests |
+| 19 | FFmpeg 9's command line no longer has `-top`, which the tests make interlaced clips with | another way to flag the field order in the tests |
 | 2 (`edit-end`) | the test patches an edit list assuming a movie timescale of 1000; FFmpeg 9 wrote 12800. OpenCV reads the same 6 frames | the test reads the timescale |
-| 4 (rotated video to PNG) | our PNGs are 104 bytes larger than ffmpeg's, from before the image data on; not looked into further | find it: a change in FrameReader's ImageEncoder, or in the test |
+| 4 (rotated video to PNG) | not found yet: in FrameReader's three, our PNGs are 104 bytes larger than ffmpeg's, from before the image data on; in ShotDetector's one, the in-process PNGs differ from the executable's | find it: a change in FrameReader's ImageEncoder, or in the test |
 | 1 (HLS over https) | **a behaviour change**: FFmpeg 9 checks every https connection, and a caller's `tls_verify=0` no longer reaches a playlist's segments (ffmpeg's own command line fails the same way) | FrameReader passes the caller's value on |
+| 1 (Widevine DASH) | not found yet: the files we write are ffmpeg's byte for byte, but one frame's hash differs when ffmpeg decodes them back, on every run and not on 8.1 | find it; likely in the test's comparison, since the files match |
 | 1 (`bitrate.mkv`) | fails on 8.1 here too: the known x264 variation | none |
 
 Not tried: Windows, macOS, ARM, musl, our own native build on FFmpeg 9, Native AOT, the hash detector against
@@ -63,7 +64,7 @@ In FrameReader (its own repository):
    back to choice 1 before going on.
 2. The native build on FFmpeg 9 for all five platforms, with the libraries' new names (avcodec 63, avformat 63,
    avutil 61, swscale 10, swresample 7, avfilter 12).
-3. FFmpeg.AutoGen `[9.0.1.1, 10.0.0)`, the `tls_verify` fix, the PNG difference, the tests above, the library versions in
+3. FFmpeg.AutoGen `[9.0.1.1, 10.0.0)`, the `tls_verify` fix, the PNG and Widevine differences, the tests above, the library versions in
    error messages and docs, and the hand-written struct layouts checked (AVBPrint, the Dolby Vision record,
    AVIOContext on Windows).
 4. Prerelease 3.0.0.
