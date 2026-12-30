@@ -13,7 +13,7 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 - Move to FFmpeg 9's libraries (FFmpeg.AutoGen 9, Native packages on 9.0.x) when opencv-python's Linux wheels bundle FFmpeg 9
   - Why: scenedetect's frames come from OpenCV's FFmpeg; moving earlier risks bytes OpenCV doesn't give, and drops system FFmpeg 8 in-process
-  - Status: Open (2026-11-23: the trigger fired, opencv-python-headless 5.1.0.95's Linux wheel bundles libavcodec 63.1.102, #786; after the parity row above, and once that shows what OpenCV 5.1's frames are)
+  - Status: Open (2026-11-23: the trigger fired, opencv-python-headless 5.1.0.95's Linux wheel bundles libavcodec 63.1.102, #786; 2026-12-24: parity with OpenCV 5.1 and its FFmpeg 9 is done and CI compares with it, so nothing waits before this; being planned since 2026-12-30)
 
 - An informational CI run of the tests and parity on net11
   - Why: Most time is in FFmpeg's native code, so .NET 11 promises little speed here (its raised hardware baseline: ReadyToRun at x86-64-v3; faster Native AOT interface dispatch); the risk is a JIT that changes results (the AVX-512 + tiered-JIT VideoWriter flake shows it can). Stay on net10.0 (LTS); run the tests and the parity comparison on net11, informational, then compare the weekly benchmark, and retarget only for a measured gain with identical results (the owner, 2026-10-22)
