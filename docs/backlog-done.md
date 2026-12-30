@@ -1277,5 +1277,4 @@ The plan, with why and what stays: docs/frame-reader-product.md. One repository;
 - `--save-chapters <file>` and `Timeline.Chapters`: scenedetect 0.7.4's `save-chapters`, the shots as chapters in FFmetadata (`ffmpeg -i video -i chapters.txt -map_chapters 1 -codec copy out.mp4`), byte-identical, with its title template and the config file's `[save-chapters]`
   - Why: the one output of scenedetect 0.7.4, now the default mode, that ShotDetector lacks (#795); its `--stdin` is `-i -` here. compare-timeline.py checks the other exports' bytes the same way
   - Status: **Done (2026-12-30)**: every shot export compared by compare-timeline.py, NTSC and variable frame rates and escaped titles included; the title by `--chapter-title`. The config file's `filename` and `output` stay ignored, as for the other exports: `--save-chapters` takes the path
-
 - Set the API baseline to ShotDetector 3.32.0 once nuget.org serves it (#815)
