@@ -537,8 +537,8 @@ internal static class ShotDiff
     /// <summary>
     /// How many frames into <paramref name="a"/> <paramref name="b"/>'s first frame is (negative: before it). Each offset
     /// that lays at least half the shorter shot over the other is scored by the mean of 1 − the correlation of the
-    /// pictures laid over each other (up to <see cref="OffsetFrames"/> of them): a grade, a logo and re-encoding change
-    /// every offset's score alike. Of the offsets within <see cref="OffsetTolerance"/> of the best, 0 (the head kept),
+    /// pictures laid over each other (up to <see cref="OffsetFrames"/> of them), nearly flat ones counting less
+    /// (<see cref="Weight"/>): a grade, a logo and re-encoding change every offset's score alike. Of the offsets within <see cref="OffsetTolerance"/> of the best, 0 (the head kept),
     /// else the one that keeps the tail, else the best: a still picture, which every offset fits alike, keeps its head,
     /// and slow motion, where the next frames fit nearly as well, takes the trim at one end that edits usually make.
     /// </summary>
@@ -552,11 +552,15 @@ internal static class ShotDiff
         {
             // b's frames u from..to-1 lie over a's u + offset.
             int from = Math.Max(0, -offset), to = Math.Min(b.Length, a.Length - offset);
-            double sum = 0;
-            var us = Spread(from, to - from, OffsetFrames);
-            foreach (int u in us)
-                sum += 1 - Correlation(fa.Picture(a.Start + u + offset), na[u + offset], fb.Picture(b.Start + u), nb[u]);
-            scores.Add((offset, sum / us.Count));
+            double sum = 0, weights = 0;
+            foreach (int u in Spread(from, to - from, OffsetFrames))
+            {
+                double weight = Weight(na[u + offset].Spread, nb[u].Spread);
+                sum += weight * (1 - Correlation(fa.Picture(a.Start + u + offset), na[u + offset], fb.Picture(b.Start + u), nb[u]));
+                weights += weight;
+            }
+
+            scores.Add((offset, weights > 0 ? sum / weights : 0));
         }
 
         double best = scores.Min(s => s.Score);
@@ -585,6 +589,18 @@ internal static class ShotDiff
         }
 
         return norms;
+    }
+
+    /// <summary>
+    /// How much two pictures laid over each other count in an offset's score, 0 to 1, from their
+    /// <see cref="Norms"/> spreads: about 1 for a picture with anything in it, a half where their mean variance is
+    /// <see cref="FlatDeviation"/>'s. What little a nearly flat picture has (the black a shot fades in from) is the
+    /// encoder's noise, unrelated in the other cut; a flat picture over one that isn't still counts against the offset.
+    /// </summary>
+    internal static double Weight(double x, double y)
+    {
+        double variance = ((x * x) + (y * y)) / (2 * CutFrames.Size);
+        return variance / (variance + (FlatDeviation * FlatDeviation));
     }
 
     /// <summary>Pearson's correlation of two pictures: 1 alike, 0 unrelated; two flat ones are alike, a flat one and another unrelated.</summary>

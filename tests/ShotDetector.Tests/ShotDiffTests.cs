@@ -241,6 +241,35 @@ public class ShotDiffTests(RecutClips clips) : IClassFixture<RecutClips>
         Assert.Equal(new ShotDiffEntry(ShotChange.Trimmed, 1, 1, 0, 12), report[1]);
     }
 
+    // A shot that fades in from black: its first frames show the picture faintly in one cut, and in the other only the
+    // encoder's noise. They are unrelated, but say nothing of where the shot starts.
+    [Fact]
+    public void AFadeFromBlackDoesntShiftTheShot()
+    {
+        const int Frames = 40, Black = 3, Dark = 6;
+        byte[] Pictures(Func<int, int, double> level) =>
+            [.. Enumerable.Range(0, Frames * CutFrames.Size).Select(i => (byte)Math.Round(level(i / CutFrames.Size, i % CutFrames.Size)))];
+
+        // A slow pan, so that a few frames off fits nearly as well.
+        double Pan(int u, int i) => Math.Sin((2 * Math.PI * (i % CutFrames.Side) / CutFrames.Side) + (i / CutFrames.Side) + (0.1 * u));
+        var random = new Random(1);
+        var old = new CutFrames(new ulong[Frames], Pictures((u, i) => u < Black ? 16 : u < Dark ? 18 + Pan(u, i) : 128 + (60 * Pan(u, i))));
+        var regraded = new CutFrames(new ulong[Frames], Pictures((u, i) => u < Dark ? 34 + random.Next(2) : 135 + (54 * Pan(u, i))));
+        var shot = new FrameSpan(0, Frames);
+        Assert.Equal(0, ShotDiff.Offset(shot, old, shot, regraded));
+        Assert.Equal(0, ShotDiff.Offset(shot, regraded, shot, old));
+    }
+
+    // Nearly flat pictures count less in an offset's score, and one that isn't flat counts whatever lies over it.
+    [Fact]
+    public void FlatPicturesWeighLess()
+    {
+        double flat = ShotDiff.FlatDeviation * CutFrames.Side;
+        Assert.Equal(0, ShotDiff.Weight(0, 0));
+        Assert.Equal(0.5, ShotDiff.Weight(flat, flat), 12);
+        Assert.InRange(ShotDiff.Weight(0, 20 * flat), 0.99, 1);
+    }
+
     // Two old shots alike (the same picture used twice): each new one takes the one the order expects.
     [Fact]
     public void RepeatedShotsMatchInOrder()

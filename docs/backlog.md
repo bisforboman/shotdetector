@@ -15,10 +15,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: The promise is identical results
   - Status: Open (2026-10-27: on x86 none known: a video whose colour tags change midway is exact on every path since docs/decisions/2026-10-27-per-frame-tags-executable.md (the samples sintel_matrix_change.mkv and sintel_10bit_siting_change.mkv, required in CI), except a stream whose chroma siting changes midway through the executable's default path, which can't be read again and warns; on ARM the default results differ by FFmpeg's conversion rounding, documented in docs/decisions/2026-10-17-arm-results.md, while ShotDetector.FastYuv gives x86's results on 8-bit 4:2:0 and 4:2:2 and 10-bit 4:2:0 of even width, and MPEG-1/2, MJPEG and MPEG-4 Part 2 decode as on x86)
 
-- `shotdetect diff`: the offset of a shot that fades in from black or out to black
-  - Why: on the Sintel trailer with `tools/recut.py`, seeds 5 and 7, a moved shot that fades in and out reads 3 or 4 frames off (trims of −3 and 3 where it has none). Its dark first and last frames are flat in one cut and not in the other (the grade, re-encoding), and such a pair correlates 0, which outweighs the rest of the offset's score; every offset then fits within a little more than `OffsetTolerance`. Near-flat pictures could count less, or alike in both cuts; docs/decisions/2026-11-17-shotdetect-diff-parts.md
-  - Status: Open
-
 ## Waiting
 
 - FFmpeg 9's libraries in-process, beside FFmpeg 8's, as FrameReader 3.0.0 and ShotDetector 4.0.0
@@ -38,6 +34,10 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Status: Waiting (parked by the owner, 2026-11-01; the suggestions for picking it up again are in the decision record's "Parked" section)
 
 ## Maybe
+
+- `shotdetect diff`: a join where one of the two shots is also trimmed at the join
+  - Why: a new shot that joins two old neighbours (a cut the detector misses in the new cut), the second without its first frames, fits no single offset, so the first reads as removed and the second as longer at its head (−7 for a 27-frame shot and a trim of 20). Seed 1 of `tools/recut.py` on the QuickTime sample trailer_480p.mov; seed 4 also misses there, not looked into. Splitting a new shot where its best offset changes would find it; found 2026-12-31
+  - Status: Maybe
 
 - The x64 `shotdetect` binaries compiled for AVX2 processors (`IlcInstructionSet=x86-64-v3`)
   - Why: Native AOT compiles for older x64 processors by default. net11.yml's first run (https://github.com/bisforboman/shotdetector/actions/runs/52944531729) had the linux-x64 binary up to 1.3x slower than the JIT build on small films, and not slower on ARM; built for x86-64-v3 it took about 20% less time than today's on a 426x240 clip (one machine, 2026-12-31). The cost: it wouldn't start on a processor without AVX2 (Intel before 2013, some Atoms and Celerons later), so it's the owner's call, perhaps after trying only the hot loops. win-x64 and musl are the same build; not measured
