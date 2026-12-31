@@ -21,5 +21,5 @@ if echo "$files" | grep -vE '\.md$' | grep -qE '^src/(ShotDetector|ShotDetector\
   echo wasm=true
 fi
 
-rest=$(echo "$files" | grep -vE '^docs/|\.md$|^\.claude/|^\.githooks/|^\.github/workflows/(release|benchmark|upstream|dependabot-auto-merge|parity-os|codeql|compare|vulnerable-packages)\.yml$|^tools/vulnerable-packages\.py$|^\.github/dependabot\.yml$|^benchmarks/|^tools/bench(_[a-z]+)?\.py$|^tools/bench-cpus\.ps1$' || true)
+rest=$(echo "$files" | grep -vE '^docs/|\.md$|^\.claude/|^\.githooks/|^\.github/workflows/(release|benchmark|upstream|dependabot-auto-merge|parity-os|net11|codeql|compare|vulnerable-packages)\.yml$|^tools/vulnerable-packages\.py$|^\.github/dependabot\.yml$|^benchmarks/|^tools/bench(_[a-z]+)?\.py$|^tools/bench-cpus\.ps1$' || true)
 if [ -z "$rest" ]; then echo light=true; fi

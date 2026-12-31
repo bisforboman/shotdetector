@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- net10.0 is what ships. The environment variable ShotDetectorFramework (net11.0) builds everything for another
+         .NET instead, and tools/compare.py and its siblings run that build: net11.yml. -->
+    <ShotDetectorFramework Condition="'$(ShotDetectorFramework)' == ''">net10.0</ShotDetectorFramework>
+    <TargetFramework>$(ShotDetectorFramework)</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -46,7 +46,8 @@ def match(ref: list[int], ours: list[int], tol: int):
 
 
 EXE_NAME = "shotdetect.exe" if sys.platform == "win32" else "shotdetect"
-EXE = ROOT / "src" / "ShotDetector.Cli" / "bin" / "Release" / "net10.0" / EXE_NAME
+FRAMEWORK = os.environ.get("ShotDetectorFramework") or "net10.0"  # what Directory.Build.props builds for
+EXE = ROOT / "src" / "ShotDetector.Cli" / "bin" / "Release" / FRAMEWORK / EXE_NAME
 # A separate build with the LGPL fast path (-p:WithFastYuv=true), for --fast-yuv: FastYuv's converter and, when
 # deinterlacing in-process, its row yadif.
 FAST_DIR = ROOT / "artifacts" / "cli-fastyuv"

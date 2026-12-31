@@ -13,7 +13,7 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 - An informational CI run of the tests and parity on net11
   - Why: Most time is in FFmpeg's native code, so .NET 11 promises little speed here (its raised hardware baseline: ReadyToRun at x86-64-v3; faster Native AOT interface dispatch); the risk is a JIT that changes results (the AVX-512 + tiered-JIT VideoWriter flake shows it can). Stay on net10.0 (LTS); run the tests and the parity comparison on net11, informational, then compare the weekly benchmark, and retarget only for a measured gain with identical results (the owner, 2026-10-22)
-  - Status: Open (2026-11-24: .NET 11.0.0 is on nuget.org)
+  - Status: In progress (2026-12-31: net11.yml, weekly: the tests on x64 and ARM, the comparison with scenedetect, and .NET 10 against 11 timed on one machine, JIT and Native AOT. On .NET 11.0.1's runtime the net10.0 build passes every test, on an AVX-512 CPU; next, the workflow's first numbers)
 
 - Fix every divergence the real-world check finds
   - Why: The promise is identical results
