@@ -176,37 +176,38 @@ public sealed partial class SwscaleYuv420
             var (l0, l1) = Vector128.Widen(Vector128.LoadUnsafe(ref Unsafe.Add(ref _luma, x0)));
             var (y0, y1) = Vector128.Widen(l0.AsInt16());
             var (y2, y3) = Vector128.Widen(l1.AsInt16());
-            var yLo = Vector128.Narrow((y0 * t.YMul) + t.YAdd >> 16, (y1 * t.YMul) + t.YAdd >> 16);
-            var yHi = Vector128.Narrow((y2 * t.YMul) + t.YAdd >> 16, (y3 * t.YMul) + t.YAdd >> 16);
+            var yLo = Vector128.Narrow(BgrVectors.Multiply(y0, t.YMul) + t.YAdd >> 16, BgrVectors.Multiply(y1, t.YMul) + t.YAdd >> 16);
+            var yHi = Vector128.Narrow(BgrVectors.Multiply(y2, t.YMul) + t.YAdd >> 16, BgrVectors.Multiply(y3, t.YMul) + t.YAdd >> 16);
 
             // Chroma: the 8 samples under the block (x0 / 2 + 8 <= the chroma width), their terms, each then for two pixels.
             var cu = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref _u, x0 >> 1))).AsByte());
             var cv = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref _v, x0 >> 1))).AsByte());
             var (u0, u1) = Vector128.Widen(cu.AsInt16());
             var (v0, v1) = Vector128.Widen(cv.AsInt16());
-            var ub = Vector128.Narrow((u0 * t.UbMul) + t.UbAdd >> 16, (u1 * t.UbMul) + t.UbAdd >> 16);
+            var ub = Vector128.Narrow(BgrVectors.Multiply(u0, t.UbMul) + t.UbAdd >> 16, BgrVectors.Multiply(u1, t.UbMul) + t.UbAdd >> 16);
             var g = Vector128.Narrow(
-                ((u0 * t.UgMul) + t.UgAdd >> 16) + ((v0 * t.VgMul) + t.VgAdd >> 16),
-                ((u1 * t.UgMul) + t.UgAdd >> 16) + ((v1 * t.VgMul) + t.VgAdd >> 16));
-            var vr = Vector128.Narrow((v0 * t.VrMul) + t.VrAdd >> 16, (v1 * t.VrMul) + t.VrAdd >> 16);
+                (BgrVectors.Multiply(u0, t.UgMul) + t.UgAdd >> 16) + (BgrVectors.Multiply(v0, t.VgMul) + t.VgAdd >> 16),
+                (BgrVectors.Multiply(u1, t.UgMul) + t.UgAdd >> 16) + (BgrVectors.Multiply(v1, t.VgMul) + t.VgAdd >> 16));
+            var vr = Vector128.Narrow(BgrVectors.Multiply(v0, t.VrMul) + t.VrAdd >> 16, BgrVectors.Multiply(v1, t.VrMul) + t.VrAdd >> 16);
 
-            var lo = Vector128.Create((short)0, 0, 1, 1, 2, 2, 3, 3);
-            var hi = Vector128.Create((short)4, 4, 5, 5, 6, 6, 7, 7);
-            var b = Clamp(yLo + Vector128.Shuffle(ub, lo), yHi + Vector128.Shuffle(ub, hi));
-            var gr = Clamp(yLo + Vector128.Shuffle(g, lo), yHi + Vector128.Shuffle(g, hi));
-            var r = Clamp(yLo + Vector128.Shuffle(vr, lo), yHi + Vector128.Shuffle(vr, hi));
+            var (ubLo, ubHi) = BgrVectors.Double(ub);
+            var (gLo, gHi) = BgrVectors.Double(g);
+            var (vrLo, vrHi) = BgrVectors.Double(vr);
+            var b = Clamp(yLo + ubLo, yHi + ubHi);
+            var gr = Clamp(yLo + gLo, yHi + gHi);
+            var r = Clamp(yLo + vrLo, yHi + vrHi);
 
             // Interleaved: B G R per pixel (an index of 0xFF gives 0).
             const byte Z = 0xFF;
-            o0 = Vector128.Shuffle(b, Vector128.Create(0, Z, Z, 1, Z, Z, 2, Z, Z, 3, Z, Z, 4, Z, Z, 5))
-                | Vector128.Shuffle(gr, Vector128.Create(Z, 0, Z, Z, 1, Z, Z, 2, Z, Z, 3, Z, Z, 4, Z, Z))
-                | Vector128.Shuffle(r, Vector128.Create(Z, Z, 0, Z, Z, 1, Z, Z, 2, Z, Z, 3, Z, Z, 4, Z));
-            o1 = Vector128.Shuffle(b, Vector128.Create(Z, Z, 6, Z, Z, 7, Z, Z, 8, Z, Z, 9, Z, Z, 10, Z))
-                | Vector128.Shuffle(gr, Vector128.Create(5, Z, Z, 6, Z, Z, 7, Z, Z, 8, Z, Z, 9, Z, Z, 10))
-                | Vector128.Shuffle(r, Vector128.Create(Z, 5, Z, Z, 6, Z, Z, 7, Z, Z, 8, Z, Z, 9, Z, Z));
-            o2 = Vector128.Shuffle(b, Vector128.Create(Z, 11, Z, Z, 12, Z, Z, 13, Z, Z, 14, Z, Z, 15, Z, Z))
-                | Vector128.Shuffle(gr, Vector128.Create(Z, Z, 11, Z, Z, 12, Z, Z, 13, Z, Z, 14, Z, Z, 15, Z))
-                | Vector128.Shuffle(r, Vector128.Create(10, Z, Z, 11, Z, Z, 12, Z, Z, 13, Z, Z, 14, Z, Z, 15));
+            o0 = BgrVectors.Pick(b, Vector128.Create(0, Z, Z, 1, Z, Z, 2, Z, Z, 3, Z, Z, 4, Z, Z, 5))
+                | BgrVectors.Pick(gr, Vector128.Create(Z, 0, Z, Z, 1, Z, Z, 2, Z, Z, 3, Z, Z, 4, Z, Z))
+                | BgrVectors.Pick(r, Vector128.Create(Z, Z, 0, Z, Z, 1, Z, Z, 2, Z, Z, 3, Z, Z, 4, Z));
+            o1 = BgrVectors.Pick(b, Vector128.Create(Z, Z, 6, Z, Z, 7, Z, Z, 8, Z, Z, 9, Z, Z, 10, Z))
+                | BgrVectors.Pick(gr, Vector128.Create(5, Z, Z, 6, Z, Z, 7, Z, Z, 8, Z, Z, 9, Z, Z, 10))
+                | BgrVectors.Pick(r, Vector128.Create(Z, 5, Z, Z, 6, Z, Z, 7, Z, Z, 8, Z, Z, 9, Z, Z));
+            o2 = BgrVectors.Pick(b, Vector128.Create(Z, 11, Z, Z, 12, Z, Z, 13, Z, Z, 14, Z, Z, 15, Z, Z))
+                | BgrVectors.Pick(gr, Vector128.Create(Z, Z, 11, Z, Z, 12, Z, Z, 13, Z, Z, 14, Z, Z, 15, Z))
+                | BgrVectors.Pick(r, Vector128.Create(10, Z, Z, 11, Z, Z, 12, Z, Z, 13, Z, Z, 14, Z, Z, 15));
         }
 
         /// <summary>Two vectors of sums, each clamped to 0..255 (Clip), as 16 bytes.</summary>
