@@ -96,6 +96,51 @@ public class ContentScorerTests
         }
     }
 
+    // x64's vertical pass, in 16-bit lanes: also at the largest values (white, weights that sum to 2048).
+    [Fact]
+    public void VResizeSse2MatchesTheScalarFormula()
+    {
+        if (!System.Runtime.Intrinsics.X86.Sse2.IsSupported)
+            return;
+        var rnd = new Random(3);
+        int n = 768;
+        var (r0, r1, o) = (new int[n], new int[n], new byte[n]);
+        for (int k = 0; k < n; k++)
+            (r0[k], r1[k]) = k < 32 ? (255 * 2048, 255 * 2048) : (rnd.Next(255 * 2048 + 1), rnd.Next(255 * 2048 + 1));
+        for (int b0 = 0; b0 <= 2048; b0++)
+        {
+            int b1 = 2048 - b0;
+            Assert.Equal(n, CvResize.VResizeSse2(ref r0[0], ref r1[0], ref o[0], n, b0, b1));
+            for (int x = 0; x < n; x++)
+            {
+                if (o[x] != (byte)Math.Clamp((((b0 * (r0[x] >> 4)) >> 16) + ((b1 * (r1[x] >> 4)) >> 16) + 2) >> 2, 0, 255))
+                    Assert.Fail($"weights {b0} and {b1}, values {r0[x]} and {r1[x]}: {o[x]}");
+            }
+        }
+    }
+
+    // ARM's conversion, and x64's without AVX2 (what a Native AOT build runs there), for every colour: the test below
+    // takes AVX2's where there is one.
+    [Fact]
+    public void Hsv128MatchesThePerPixelConversionForEveryColour()
+    {
+        if (!System.Runtime.Intrinsics.X86.Sse41.IsSupported && !System.Runtime.Intrinsics.Arm.AdvSimd.Arm64.IsSupported)
+            return;
+        var bgr = new byte[3 * 65536];
+        var (h, s, v) = (new byte[65536], new byte[65536], new byte[65536]);
+        for (int b = 0; b < 256; b++)
+        {
+            for (int k = 0; k < 65536; k++)
+                (bgr[3 * k], bgr[3 * k + 1], bgr[3 * k + 2]) = ((byte)b, (byte)(k >> 8), (byte)k);
+            Assert.Equal(65536, Hsv.Convert128(bgr, h, s, v));
+            for (int k = 0; k < 65536; k++)
+            {
+                if ((h[k], s[k], v[k]) != Hsv.FromBgr((byte)b, (byte)(k >> 8), (byte)k))
+                    Assert.Fail($"BGR {b},{k >> 8},{k & 255}: {(h[k], s[k], v[k])} != {Hsv.FromBgr((byte)b, (byte)(k >> 8), (byte)k)}");
+            }
+        }
+    }
+
     [Fact]
     public void HsvPlanesMatchThePerPixelConversionForEveryColour()
     {

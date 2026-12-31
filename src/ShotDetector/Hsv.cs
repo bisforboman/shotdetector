@@ -39,7 +39,8 @@ internal static class Hsv
         ref byte pv = ref System.Runtime.InteropServices.MemoryMarshal.GetReference(v);
         ref int sdiv = ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(SDiv);
         ref int hdiv = ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(HDiv);
-        int i = Avx2.IsSupported ? ConvertAvx2(bgr, h, s, v) : AdvSimd.Arm64.IsSupported ? ConvertNeon(bgr, h, s, v) : 0;
+        int i = Avx2.IsSupported ? ConvertAvx2(bgr, h, s, v)
+            : AdvSimd.Arm64.IsSupported || Sse41.IsSupported ? Convert128(bgr, h, s, v) : 0;
         for (; i < n; i++)
         {
             int b = System.Runtime.CompilerServices.Unsafe.Add(ref src, 3 * i);
@@ -104,11 +105,12 @@ internal static class Hsv
     }
 
     /// <summary>
-    /// The same arithmetic 16 pixels at a time on ARM: one de-interleaving load gives B, G and R, max/min/difference
-    /// run on bytes, and the rest on four 4-lane int vectors. NEON can't gather, so the two table reads are scalar.
-    /// Returns how many pixels it converted.
+    /// The same arithmetic 16 pixels at a time with 128-bit vectors: ARM, and x64 without AVX2, which is also what a
+    /// Native AOT build for any x64 processor runs (it takes SSE4.1 where the processor has it, never AVX2). B, G and R
+    /// are de-interleaved, max/min/difference run on bytes, and the rest on four 4-lane int vectors. Neither can gather,
+    /// so the two table reads are scalar. Returns how many pixels it converted.
     /// </summary>
-    static unsafe int ConvertNeon(ReadOnlySpan<byte> bgr, Span<byte> h, Span<byte> s, Span<byte> v)
+    internal static unsafe int Convert128(ReadOnlySpan<byte> bgr, Span<byte> h, Span<byte> s, Span<byte> v)
     {
         int n = h.Length, i = 0;
         int* sd = stackalloc int[16], hd = stackalloc int[16];
@@ -121,7 +123,7 @@ internal static class Hsv
             {
                 for (; i + 16 <= n; i += 16)
                 {
-                    var (b8, g8, r8) = AdvSimd.Arm64.Load3xVector128AndUnzip(src + 3 * i);
+                    var (b8, g8, r8) = AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.Load3xVector128AndUnzip(src + 3 * i) : Unzip(src + 3 * i);
                     var vmax8 = Vector128.Max(b8, Vector128.Max(g8, r8));
                     var diff8 = vmax8 - Vector128.Min(b8, Vector128.Min(g8, r8));
                     vmax8.Store(pv + i);
@@ -153,6 +155,7 @@ internal static class Hsv
 
         return i;
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         void Quarter(Vector128<uint> bu,
             Vector128<uint> gu,
             Vector128<uint> ru,
@@ -166,11 +169,33 @@ internal static class Hsv
             Vector128<int> b = bu.AsInt32(), g = gu.AsInt32(), r = ru.AsInt32(), vmax = mu.AsInt32(), diff = du.AsInt32();
             var vr = Vector128.Equals(vmax, r);
             var vg = Vector128.Equals(vmax, g);
-            sat = (diff * Vector128.Load(sdq) + half) >> Shift;
+            sat = (Multiply(diff, Vector128.Load(sdq)) + half) >> Shift;
             var x = (vr & (g - b)) + (~vr & ((vg & (b - r + diff + diff)) + (~vg & (r - g + (diff << 2)))));
-            x = (x * Vector128.Load(hdq) + half) >> Shift;
+            x = (Multiply(x, Vector128.Load(hdq)) + half) >> Shift;
             hue = x + (Vector128.LessThan(x, Vector128<int>.Zero) & c180);
         }
+    }
+
+    /// <summary>The low 32 bits of each product: SSE4.1's instruction asked for by name, as the operator needs it at compile time.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Vector128<int> Multiply(Vector128<int> a, Vector128<int> b) => Sse41.IsSupported ? Sse41.MultiplyLow(a, b) : a * b;
+
+    /// <summary>16 packed BGR pixels' blue, green and red (SSSE3's byte shuffle; 0x80 gives 0).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static unsafe (Vector128<byte> B, Vector128<byte> G, Vector128<byte> R) Unzip(byte* bgr)
+    {
+        const byte Z = 0x80;
+        Vector128<byte> x = Vector128.Load(bgr), y = Vector128.Load(bgr + 16), z = Vector128.Load(bgr + 32);
+        return (
+            Ssse3.Shuffle(x, Vector128.Create(0, 3, 6, 9, 12, 15, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z))
+                | Ssse3.Shuffle(y, Vector128.Create(Z, Z, Z, Z, Z, Z, 2, 5, 8, 11, 14, Z, Z, Z, Z, Z))
+                | Ssse3.Shuffle(z, Vector128.Create(Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, 1, 4, 7, 10, 13)),
+            Ssse3.Shuffle(x, Vector128.Create(1, 4, 7, 10, 13, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z))
+                | Ssse3.Shuffle(y, Vector128.Create(Z, Z, Z, Z, Z, 0, 3, 6, 9, 12, 15, Z, Z, Z, Z, Z))
+                | Ssse3.Shuffle(z, Vector128.Create(Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, 2, 5, 8, 11, 14)),
+            Ssse3.Shuffle(x, Vector128.Create(2, 5, 8, 11, 14, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z))
+                | Ssse3.Shuffle(y, Vector128.Create(Z, Z, Z, Z, Z, 1, 4, 7, 10, 13, Z, Z, Z, Z, Z, Z))
+                | Ssse3.Shuffle(z, Vector128.Create(Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, 0, 3, 6, 9, 12, 15)));
     }
 
     /// <summary>8 ints in 0..255 as 8 bytes.</summary>

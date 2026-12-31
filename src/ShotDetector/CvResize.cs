@@ -521,28 +521,16 @@ internal sealed class CvResize
 
     void HResize(ReadOnlySpan<byte> s, int[] d) => HResize(s, d, _fullX0, _fullX1, _fullW0, _fullW1);
 
-    /// <summary>OpenCV's vertical pass (VResizeLinearVec_32s8u's arithmetic), 32 values at a time where possible.</summary>
+    /// <summary>OpenCV's vertical pass (VResizeLinearVec_32s8u's arithmetic), 16 values at a time where possible.</summary>
     void VResize(int dy, Chunk c, byte[] dst)
     {
         int b0 = _yb0[dy], b1 = _yb1[dy], n = _dw * 3, x = 0;
         var d = dst.AsSpan(dy * n, n);
         ref int r0 = ref MemoryMarshal.GetArrayDataReference(c.Row0);
         ref int r1 = ref MemoryMarshal.GetArrayDataReference(c.Row1);
-        if (Vector256.IsHardwareAccelerated)
+        if (Sse2.IsSupported)
         {
-            var vb0 = Vector256.Create(b0);
-            var vb1 = Vector256.Create(b1);
-            ref byte o = ref MemoryMarshal.GetReference(d);
-            for (; x <= n - 32; x += 32)
-            {
-                var p = Pass(ref r0, ref r1, (nuint)x, vb0, vb1);
-                var q = Pass(ref r0, ref r1, (nuint)x + 8, vb0, vb1);
-                var r = Pass(ref r0, ref r1, (nuint)x + 16, vb0, vb1);
-                var t = Pass(ref r0, ref r1, (nuint)x + 24, vb0, vb1);
-
-                // Clamped to 0..255, so narrowing keeps every value.
-                Vector256.Narrow(Vector256.Narrow(p, q), Vector256.Narrow(r, t)).AsByte().StoreUnsafe(ref o, (nuint)x);
-            }
+            x = VResizeSse2(ref r0, ref r1, ref MemoryMarshal.GetReference(d), n, b0, b1);
         }
         else if (Vector128.IsHardwareAccelerated)
         {
@@ -555,6 +543,32 @@ internal sealed class CvResize
             d[x] = (byte)Math.Clamp(v, 0, 255);
         }
     }
+
+    /// <summary>
+    /// The vertical pass 16 values at a time on x64, in 16-bit lanes as OpenCV's: a row's value (a byte times weights that
+    /// sum to 2048) fits one after its shift by 4, as do the weights, so pmulhw is the product's shift by 16. Eight values
+    /// to a multiplication, one instruction on any x64 processor. Returns how many it did.
+    /// </summary>
+    internal static int VResizeSse2(ref int r0, ref int r1, ref byte o, int n, int b0, int b1)
+    {
+        var vb0 = Vector128.Create((short)b0);
+        var vb1 = Vector128.Create((short)b1);
+        var two = Vector128.Create((short)2);
+        int x = 0;
+        for (; x <= n - 16; x += 16)
+        {
+            var p = Sse2.MultiplyHigh(Shifted(ref r0, (nuint)x), vb0) + Sse2.MultiplyHigh(Shifted(ref r1, (nuint)x), vb1);
+            var q = Sse2.MultiplyHigh(Shifted(ref r0, (nuint)x + 8), vb0) + Sse2.MultiplyHigh(Shifted(ref r1, (nuint)x + 8), vb1);
+            Sse2.PackUnsignedSaturate((p + two) >> 2, (q + two) >> 2).StoreUnsafe(ref o, (nuint)x);
+        }
+
+        return x;
+    }
+
+    /// <summary>8 of a row's values, each &gt;&gt; 4, in 16-bit lanes.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static Vector128<short> Shifted(ref int r, nuint x) =>
+        Sse2.PackSignedSaturate(Vector128.LoadUnsafe(ref r, x) >> 4, Vector128.LoadUnsafe(ref r, x + 4) >> 4);
 
     /// <summary>The vertical pass 16 values at a time with 128-bit vectors (ARM); returns how many it did.</summary>
     internal static int VResize128(ref int r0, ref int r1, ref byte o, int n, int b0, int b1)
@@ -579,13 +593,6 @@ internal sealed class CvResize
         var v = (((b0 * (Vector128.LoadUnsafe(ref r0, x) >> 4)) >> 16) + ((b1 * (Vector128.LoadUnsafe(ref r1, x) >> 4)) >> 16)
             + Vector128.Create(2)) >> 2;
         return Vector128.Min(Vector128.Max(v, Vector128<int>.Zero), Vector128.Create(255));
-    }
-
-    static Vector256<int> Pass(ref int r0, ref int r1, nuint x, Vector256<int> b0, Vector256<int> b1)
-    {
-        var v = (((b0 * (Vector256.LoadUnsafe(ref r0, x) >> 4)) >> 16) + ((b1 * (Vector256.LoadUnsafe(ref r1, x) >> 4)) >> 16)
-            + Vector256.Create(2)) >> 2;
-        return Vector256.Min(Vector256.Max(v, Vector256<int>.Zero), Vector256.Create(255));
     }
 
     /// <summary>Source offset and the two fixed-point weights for each destination index.</summary>

@@ -143,33 +143,29 @@ internal sealed class ContentScorer(double hueWeight = 1, double satWeight = 1, 
             + System.Runtime.Intrinsics.Vector128.Sum(System.Runtime.Intrinsics.Vector128.WidenUpper(total))), i);
     }
 
-    /// <summary>Σ|a[i] - b[i]|, 32 bytes at a time where the hardware has 256-bit vectors.</summary>
+    /// <summary>Σ|a[i] - b[i]| 16 bytes at a time on x64, which sums them in one instruction (psadbw): the sum so far and how many bytes it took.</summary>
+    internal static (long Sum, int Done) AbsDiffSumSse2(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    {
+        var total = System.Runtime.Intrinsics.Vector128<long>.Zero;
+        int i = 0;
+        for (; i + 16 <= a.Length; i += 16)
+        {
+            var sums = System.Runtime.Intrinsics.X86.Sse2.SumAbsoluteDifferences(
+                System.Runtime.Intrinsics.Vector128.Create(a.Slice(i, 16)), System.Runtime.Intrinsics.Vector128.Create(b.Slice(i, 16)));
+            total += System.Runtime.Intrinsics.Vector128.AsInt64(sums);
+        }
+
+        return (System.Runtime.Intrinsics.Vector128.Sum(total), i);
+    }
+
+    /// <summary>Σ|a[i] - b[i]|, 16 bytes at a time where the hardware has vectors.</summary>
     internal static long AbsDiffSum(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
     {
         long sum = 0;
         int i = 0;
-        if (System.Runtime.Intrinsics.Vector256.IsHardwareAccelerated)
+        if (System.Runtime.Intrinsics.X86.Sse2.IsSupported)
         {
-            var total = System.Runtime.Intrinsics.Vector256<uint>.Zero;
-            while (i + 32 <= a.Length)
-            {
-                // Up to 128 rounds of 2 x 255 fit a 16-bit lane; then move them to 32-bit lanes.
-                var acc = System.Runtime.Intrinsics.Vector256<ushort>.Zero;
-                for (int round = 0; round < 128 && i + 32 <= a.Length; round++, i += 32)
-                {
-                    var x = System.Runtime.Intrinsics.Vector256.Create(a.Slice(i, 32));
-                    var y = System.Runtime.Intrinsics.Vector256.Create(b.Slice(i, 32));
-                    var d = System.Runtime.Intrinsics.Vector256.Max(x, y) - System.Runtime.Intrinsics.Vector256.Min(x, y);
-                    var (lo, hi) = System.Runtime.Intrinsics.Vector256.Widen(d);
-                    acc += lo + hi;
-                }
-
-                var (l32, h32) = System.Runtime.Intrinsics.Vector256.Widen(acc);
-                total += l32 + h32;
-            }
-
-            sum = (long)(System.Runtime.Intrinsics.Vector256.Sum(System.Runtime.Intrinsics.Vector256.WidenLower(total))
-                + System.Runtime.Intrinsics.Vector256.Sum(System.Runtime.Intrinsics.Vector256.WidenUpper(total)));
+            (sum, i) = AbsDiffSumSse2(a, b);
         }
         else if (System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated)
         {

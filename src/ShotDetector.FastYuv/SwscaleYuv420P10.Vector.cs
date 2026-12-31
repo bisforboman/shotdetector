@@ -368,7 +368,7 @@ internal sealed partial class SwscaleYuv420P10
         var (a0, a1) = Vector128.Widen((y15 >> 4).AsInt16() + yAdd);
 
         // The shifts are the operator: on wasm, Mono compiles Vector128.ShiftRightArithmetic as a call.
-        return Vector128.Narrow((a0 * yCoeff) >> 16, (a1 * yCoeff) >> 16);
+        return Vector128.Narrow(BgrVectors.Multiply(a0, yCoeff) >> 16, BgrVectors.Multiply(a1, yCoeff) >> 16);
     }
 
     /// <summary><see cref="ChromaTermsAsm"/>'s first pairs - pairs % 8, eight at a time in 16-bit lanes; returns how many it did.</summary>

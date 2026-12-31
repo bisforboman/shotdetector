@@ -39,10 +39,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Why: a new shot that joins two old neighbours (a cut the detector misses in the new cut), the second without its first frames, fits no single offset, so the first reads as removed and the second as longer at its head (−7 for a 27-frame shot and a trim of 20). Seed 1 of `tools/recut.py` on the QuickTime sample trailer_480p.mov; seed 4 also misses there, not looked into. Splitting a new shot where its best offset changes would find it; found 2026-12-31
   - Status: Maybe
 
-- The x64 `shotdetect` binaries compiled for AVX2 processors (`IlcInstructionSet=x86-64-v3`)
-  - Why: Native AOT compiles for older x64 processors by default. net11.yml's first run (https://github.com/bisforboman/shotdetector/actions/runs/52944531729) had the linux-x64 binary up to 1.3x slower than the JIT build on small films, and not slower on ARM; built for x86-64-v3 it took about 20% less time than today's on a 426x240 clip (one machine, 2026-12-31). The cost: it wouldn't start on a processor without AVX2 (Intel before 2013, some Atoms and Celerons later), so it's the owner's call, perhaps after trying only the hot loops. win-x64 and musl are the same build; not measured
-  - Status: Maybe
-
 - `shotdetect diff`'s outputs beyond the report: a change EDL, and SRT/WebVTT retimed to the new cut (cues in unchanged or moved shots shifted, in trimmed or removed shots flagged), then a public API
   - Why: issue #771's later slices, which stay open there: sound editors re-conform to new cuts, subtitlers retime by hand. Unchecked: which change-EDL form editors' tools take, and whether Subtitle Edit or another tool already retimes to a new cut (#633). The public API waits for these, so its shape settles first (docs/decisions/2026-11-09-shotdetect-diff.md)
   - Status: Maybe
