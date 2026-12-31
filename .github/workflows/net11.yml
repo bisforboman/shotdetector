@@ -1,0 +1,217 @@
+name: .NET 11
+
+# The packages and binaries stay on .NET 10 (LTS). This builds everything for .NET 11 instead (the environment variable
+# ShotDetectorFramework, Directory.Build.props) and runs the tests on x64 and ARM and the main comparison with
+# scenedetect, then times .NET 10 against 11 on one machine, JIT and Native AOT. The risk is a JIT that changes results;
+# the backlog's rule is to move only for a measured gain with identical results. Informational: a failure here fails
+# this run, and no pull request needs it. Weekly, since .NET patches monthly and Dependabot moves packages weekly.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '19 2 * * 6'
+  # And on a pull request that changes this workflow or what only it runs, so a change is tested before it merges.
+  pull_request:
+    paths:
+      - .github/workflows/net11.yml
+      - tools/bench_dotnet.py
+
+# The token only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: net11-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # global.json's SDK, replaced in each job below: SDK 10 can't build for net11.0.
+  SDK11: '{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }'
+
+jobs:
+  native:
+    uses: ./.github/workflows/native-package.yml
+    with:
+      rids: '["linux-x64","linux-arm64"]'
+
+  tests:
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, os: ubuntu-26.04, btbn: linux64 }
+          - { rid: linux-arm64, os: ubuntu-26.04-arm, btbn: linuxarm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      ShotDetectorFramework: net11.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 11.0.x
+
+      # The CPU too: a JIT difference can show on some of GitHub's machines only (AVX-512).
+      - name: SDK 11
+        run: |
+          echo "$SDK11" > global.json
+          { echo "### ${{ matrix.rid }}: SDK $(dotnet --version), $(lscpu | sed -n 's/^Model name: *//p' | head -1)"
+            grep -qm1 avx512f /proc/cpuinfo && echo "With AVX-512." || echo "Without AVX-512."; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-${{ matrix.rid }}
+          path: native/${{ matrix.rid }}
+
+      - name: FFmpeg 8.1
+        id: ffmpeg
+        timeout-minutes: 15
+        uses: ./.github/actions/btbn-ffmpeg
+        with:
+          platform: ${{ matrix.btbn }}
+
+      - name: Its executables beside our libraries
+        run: |
+          cp "${{ steps.ffmpeg.outputs.bin }}/ffmpeg" "${{ steps.ffmpeg.outputs.bin }}/ffprobe" native/${{ matrix.rid }}/
+          echo "SHOTDETECTOR_FFMPEG_LIBS=$PWD/native/${{ matrix.rid }}" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: dotnet test ShotDetector.slnx --logger GitHubActions
+
+      - name: Microbenchmark hashes as recorded
+        if: success() || failure()
+        run: benchmarks/micro/check-hash.sh
+
+  # ci.yml's main comparison, core and FastYuv, in-process and through the executable, one after the other.
+  parity:
+    needs: native
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      ShotDetectorFramework: net11.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: SDK 11
+        run: echo "$SDK11" > global.json && dotnet --version
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install ffmpeg 9.0
+        timeout-minutes: 15
+        uses: ./.github/actions/btbn-ffmpeg
+        with:
+          version: '9.0'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64
+          path: native/linux-x64
+
+      - name: Install scenedetect
+        run: |
+          pip install scenedetect==0.7.4 opencv-python==5.1.0.95
+          python tools/check-opencv.py 5.1.0.95
+
+      # ci.yml's samples job's clips, else made here.
+      - id: samples
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: samples
+          key: samples-${{ hashFiles('tools/make-samples.ps1') }}-ffmpeg9.0
+
+      - name: Make sample clips
+        if: steps.samples.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./tools/make-samples.ps1
+
+      - name: Compare with scenedetect
+        run: |
+          status=0
+          for decoder in inprocess process; do
+            for path in core fast-yuv; do
+              SHOTDETECTOR_OURS_ARGS="--decoder $decoder" python tools/compare.py samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg \
+                --detector all --stats --report parity.md --label "compare.py, .NET 11" $([ $path = fast-yuv ] && echo --fast-yuv) || status=1
+              { echo "### scenedetect 0.7.4 against .NET 11, $path path, $decoder"; cat parity.md 2>/dev/null || echo "No report."; } >> "$GITHUB_STEP_SUMMARY"
+              rm -f parity.md
+            done
+          done
+          exit $status
+
+      - name: Parallel against sequential
+        if: success() || failure()
+        run: |
+          status=0
+          SHOTDETECTOR_OURS_ARGS="--decoder inprocess" python tools/compare-parallel.py samples/*.mp4 samples/*.mov samples/*.m4v samples/*.ogg samples/*.mkv samples/*.avi samples/*.mpg samples/interlaced/* \
+            --chunks 3 --report parallel.md || status=$?
+          { echo "### Parallel against sequential on .NET 11"; cat parallel.md 2>/dev/null || echo "No report."; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+  # .NET 10 and 11 on the same machine, interleaved: the JIT build (the dotnet tool) and Native AOT (the binaries).
+  speed:
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, os: ubuntu-26.04, btbn: linux64 }
+          - { rid: linux-arm64, os: ubuntu-26.04-arm, btbn: linuxarm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-${{ matrix.rid }}
+          path: native/${{ matrix.rid }}
+
+      # Each with its own SDK, as a release would be built: global.json's for net10.0, then SDK 11.
+      - name: Build both
+        run: |
+          build() {
+            echo "$1: SDK $(dotnet --version)"
+            for aot in false true; do
+              ShotDetectorFramework=$1 dotnet publish src/ShotDetector.Cli -c Release -r ${{ matrix.rid }} --self-contained $aot \
+                -p:PublishAot=$aot -v q -nologo -o "$RUNNER_TEMP/$1-aot-$aot"
+            done
+          }
+          build net10.0
+          echo "$SDK11" > global.json
+          rm -rf src/*/obj src/*/bin
+          build net11.0
+
+      - name: Films
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: samples/realworld
+          key: realworld-films-${{ hashFiles('tools/realworld.py') }}
+
+      - name: Time them
+        run: |
+          films="sintel_trailer_1920x1080_h264.mp4 bbb_640x360_h264.mp4 elephants_dream_426x240_h264.mp4"
+          python tools/realworld.py $films --download
+          t="$RUNNER_TEMP"
+          status=0
+          (cd samples/realworld && python ../../tools/bench_dotnet.py $films --runs 5 --report "$t/speed.md" \
+            --exe ".NET 10=$t/net10.0-aot-false/shotdetect" --exe ".NET 11=$t/net11.0-aot-false/shotdetect" \
+            --exe ".NET 10, AOT=$t/net10.0-aot-true/shotdetect" --exe ".NET 11, AOT=$t/net11.0-aot-true/shotdetect") || status=$?
+          { echo "### .NET 10 against 11, ${{ matrix.rid }}: $(nproc) CPUs, $(lscpu | sed -n 's/^Model name: *//p' | head -1)"; cat "$t/speed.md" 2>/dev/null || echo "No report."; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status

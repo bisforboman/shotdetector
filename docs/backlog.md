@@ -11,10 +11,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 ## Next
 
-- An informational CI run of the tests and parity on net11
-  - Why: Most time is in FFmpeg's native code, so .NET 11 promises little speed here (its raised hardware baseline: ReadyToRun at x86-64-v3; faster Native AOT interface dispatch); the risk is a JIT that changes results (the AVX-512 + tiered-JIT VideoWriter flake shows it can). Stay on net10.0 (LTS); run the tests and the parity comparison on net11, informational, then compare the weekly benchmark, and retarget only for a measured gain with identical results (the owner, 2026-10-22)
-  - Status: Open (2026-11-24: .NET 11.0.0 is on nuget.org)
-
 - Fix every divergence the real-world check finds
   - Why: The promise is identical results
   - Status: Open (2026-10-27: on x86 none known: a video whose colour tags change midway is exact on every path since docs/decisions/2026-10-27-per-frame-tags-executable.md (the samples sintel_matrix_change.mkv and sintel_10bit_siting_change.mkv, required in CI), except a stream whose chroma siting changes midway through the executable's default path, which can't be read again and warns; on ARM the default results differ by FFmpeg's conversion rounding, documented in docs/decisions/2026-10-17-arm-results.md, while ShotDetector.FastYuv gives x86's results on 8-bit 4:2:0 and 4:2:2 and 10-bit 4:2:0 of even width, and MPEG-1/2, MJPEG and MPEG-4 Part 2 decode as on x86)
@@ -42,6 +38,10 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Status: Waiting (parked by the owner, 2026-11-01; the suggestions for picking it up again are in the decision record's "Parked" section)
 
 ## Maybe
+
+- The x64 `shotdetect` binaries compiled for AVX2 processors (`IlcInstructionSet=x86-64-v3`)
+  - Why: Native AOT compiles for older x64 processors by default. net11.yml's first run (https://github.com/bisforboman/shotdetector/actions/runs/52944531729) had the linux-x64 binary up to 1.3x slower than the JIT build on small films, and not slower on ARM; built for x86-64-v3 it took about 20% less time than today's on a 426x240 clip (one machine, 2026-12-31). The cost: it wouldn't start on a processor without AVX2 (Intel before 2013, some Atoms and Celerons later), so it's the owner's call, perhaps after trying only the hot loops. win-x64 and musl are the same build; not measured
+  - Status: Maybe
 
 - `shotdetect diff`'s outputs beyond the report: a change EDL, and SRT/WebVTT retimed to the new cut (cues in unchanged or moved shots shifted, in trimmed or removed shots flagged), then a public API
   - Why: issue #771's later slices, which stay open there: sound editors re-conform to new cuts, subtitlers retime by hand. Unchecked: which change-EDL form editors' tools take, and whether Subtitle Edit or another tool already retimes to a new cut (#633). The public API waits for these, so its shape settles first (docs/decisions/2026-11-09-shotdetect-diff.md)

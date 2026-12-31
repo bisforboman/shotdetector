@@ -133,7 +133,8 @@ never at the cost of a differing result. Anywhere we deliberately differ is docu
 - `.github/workflows`: `ci.yml`, `realworld.yml` (nightly; on PRs its jobs skip and the gate reports), `mutation.yml`
   (PRs: the entries their files concern; nightly: all), `native-package.yml` (our FFmpeg build from the
   FrameReader.Native packages, which the others call), `release.yml`, `benchmark.yml`, `compare.yml` (on demand),
-  `parity-os.yml` (Windows and macOS, informational), `upstream.yml`, `codeql.yml`, `dependabot-auto-merge.yml`,
+  `parity-os.yml` (Windows and macOS, informational), `net11.yml` (weekly: everything built for .NET 11,
+  informational; `ShotDetectorFramework=net11.0` does it locally with SDK 11), `upstream.yml`, `codeql.yml`, `dependabot-auto-merge.yml`,
   `scorecard.yml` (OpenSSF Scorecard: weekly and on pushes to main, the README's badge),
   `vulnerable-packages.yml` (weekly: an issue when main has a package with a NuGet advisory; every restore already
   fails on one). Each header says the rest.

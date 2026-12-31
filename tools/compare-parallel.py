@@ -47,7 +47,7 @@ def main() -> int:
     a = ap.parse_args()
 
     build = ["dotnet", "build", "-c", "Release", "-v", "q", str(ROOT / "src" / "ShotDetector.Cli")]
-    exe = ROOT / "src" / "ShotDetector.Cli" / "bin" / "Release" / "net10.0" / EXE_NAME
+    exe = ROOT / "src" / "ShotDetector.Cli" / "bin" / "Release" / (os.environ.get("ShotDetectorFramework") or "net10.0") / EXE_NAME
     if a.fast_yuv:
         exe = ROOT / "artifacts" / "cli-fastyuv" / EXE_NAME  # compare.py's
         build += ["-p:WithFastYuv=true", "-o", str(exe.parent)]
