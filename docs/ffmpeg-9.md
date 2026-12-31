@@ -46,9 +46,9 @@ critical ones (its tools/native_cves_not_affected.json):
 |---|---|---|
 | 19 | FFmpeg 9's command line no longer has `-top`, which the tests make interlaced clips with | another way to flag the field order in the tests |
 | 2 (`edit-end`) | the test patches an edit list assuming a movie timescale of 1000; FFmpeg 9 wrote 12800. OpenCV reads the same 6 frames | the test reads the timescale |
-| 4 (rotated video to PNG) | not found yet: in FrameReader's three, our PNGs are 104 bytes larger than ffmpeg's, from before the image data on; in ShotDetector's one, the in-process PNGs differ from the executable's | find it: a change in FrameReader's ImageEncoder, or in the test |
+| 4 (rotated video to PNG) | FrameReader left the display matrix on the frame it had turned, and FFmpeg 9's PNG encoder writes it as an Exif orientation (104 bytes), so viewers would turn the picture twice | fixed in FrameReader (its #108, after 2.29.0); with it all four pass |
 | 1 (HLS over https) | **a behaviour change**: FFmpeg 9 checks every https connection, and a caller's `tls_verify=0` no longer reaches a playlist's segments (ffmpeg's own command line fails the same way) | FrameReader passes the caller's value on |
-| 1 (Widevine DASH) | not found yet: the files we write are ffmpeg's byte for byte, but one frame's hash differs when ffmpeg decodes them back, on every run and not on 8.1 | find it; likely in the test's comparison, since the files match |
+| 1 (Widevine DASH) | not encryption: FFmpeg 9 trims the padding of the last AAC packet of a plain MP4 (204 samples, not 1,024) but not of a fragmented one, and the test compares one of each; ffmpeg alone gives the same difference | the test's comparison; the release notes, as audio read from such an MP4 ends sooner |
 | 1 (`bitrate.mkv`) | fails on 8.1 here too: the known x264 variation | none |
 
 Not tried: Windows, macOS, ARM, musl, our own native build on FFmpeg 9, Native AOT, the hash detector against
@@ -79,7 +79,7 @@ In FrameReader (its own repository):
 2. A prototype of the two ways above, trimmed and Native AOT included; the owner chooses.
 3. The native build on FFmpeg 9 for all five platforms, with the libraries' new names (avcodec 63, avformat 63,
    avutil 61, swscale 10, swresample 7, avfilter 12).
-4. The chosen way, the `tls_verify` fix, the PNG and Widevine differences, the tests above, the library versions in
+4. The chosen way, the `tls_verify` fix, the tests above (the Widevine one included), the library versions in
    error messages and docs, and the hand-written struct layouts checked (AVBPrint, the Dolby Vision record,
    AVIOContext on Windows).
 5. Its tests on both versions' libraries in CI, then prerelease 3.0.0.
