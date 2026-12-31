@@ -52,3 +52,7 @@ new rows as they are: each row's `startFrame` is where its old shots' frames sta
 Left: in seeds 5 and 7, a moved shot that fades in from black and out to black reads 3 or 4 frames off (trims of −3
 and 3 where it has none). Its first and last frames are dark, and a picture flat in one cut but not in the other
 correlates 0, which outweighs everything else in the offset's score (backlog).
+
+Since 2026-12-31 that is fixed: each pair of pictures counts in the offset's score by its variance (`ShotDiff.Weight`:
+a half at `FlatDeviation`'s, about 1 for a picture with anything in it), so two nearly flat ones say little and a flat
+one over one that isn't still counts against the offset.
