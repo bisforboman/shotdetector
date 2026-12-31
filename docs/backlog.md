@@ -11,10 +11,6 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
 
 ## Next
 
-- FFmpeg 9's libraries in-process, beside FFmpeg 8's (Native packages on 9.0.x), as FrameReader 3.0.0 and ShotDetector 4.0.0
-  - Why: scenedetect's frames come from OpenCV's FFmpeg; since opencv-python 5.1 that is FFmpeg 9, and most CVEs listed for 8.1.3 have no 8.1 fix recorded
-  - Status: Open (2026-11-23: the trigger fired, opencv-python-headless 5.1.0.95's Linux wheel bundles libavcodec 63.1.102, #786; 2026-12-24: parity with OpenCV 5.1 and its FFmpeg 9 is done and CI compares with it, so nothing waits before this; decided 2026-12-30, docs/decisions/2026-12-30-ffmpeg-8-and-9.md; the plan: docs/ffmpeg-9.md)
-
 - An informational CI run of the tests and parity on net11
   - Why: Most time is in FFmpeg's native code, so .NET 11 promises little speed here (its raised hardware baseline: ReadyToRun at x86-64-v3; faster Native AOT interface dispatch); the risk is a JIT that changes results (the AVX-512 + tiered-JIT VideoWriter flake shows it can). Stay on net10.0 (LTS); run the tests and the parity comparison on net11, informational, then compare the weekly benchmark, and retarget only for a measured gain with identical results (the owner, 2026-10-22)
   - Status: Open (2026-11-24: .NET 11.0.0 is on nuget.org)
@@ -28,6 +24,10 @@ Status: **Open**, **In progress**, **Maybe**; finished rows (in backlog-done.md)
   - Status: Open
 
 ## Waiting
+
+- FFmpeg 9's libraries in-process, beside FFmpeg 8's, as FrameReader 3.0.0 and ShotDetector 4.0.0
+  - Why: OpenCV's wheels bundle FFmpeg 9 since opencv-python 5.1. Our results on 8.1 are identical to scenedetect's on it, and no high or critical CVE listed against 8.1.4 reaches FrameReader's build, so what it would bring is a system FFmpeg 9 in-process (docs/ffmpeg-9.md: the trial, the CVE count, the plan)
+  - Status: Waiting (the owner, 2026-12-31: stay on 8.1 until FFmpeg 8.1 stops getting security fixes, scenedetect's frames from OpenCV start to differ from ours, or users ask for a system FFmpeg 9 in-process; docs/decisions/2026-12-30-ffmpeg-8-and-9.md)
 
 - Optional: the owner times the sequential conversion thread on the 16-thread Ryzen
   - Why: docs/decisions/2026-10-22-decode-split.md made the conversion thread the default for sequential HD from 4-vCPU measurements, "unless [the desktop check] shows a slowdown"; the 2026-10-17 conversion-worker trial there was 1.04-1.07x slower. The commands are in that PR's body. Work on the owner's computer is theirs to start
