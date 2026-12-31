@@ -1,18 +1,36 @@
 # Moving to FFmpeg 9's libraries
 
-Status: decided (2026-12-30): support FFmpeg 8 and 9, as FrameReader 3.0.0 and ShotDetector 4.0.0
-([decision](decisions/2026-12-30-ffmpeg-8-and-9.md)). No migration code yet; step 1 is next. The backlog's FFmpeg 9 row
-points here; FrameReader's backlog has the same row under Waiting.
+Status: waiting (the owner, 2026-12-31): we stay on FFmpeg 8.1 until it stops getting security fixes, scenedetect's frames
+from OpenCV start to differ from ours, or users ask for a system FFmpeg 9 in-process. If it is picked up, the way is the one
+decided on 2026-12-30: FFmpeg 8 and 9 both, as FrameReader 3.0.0 and ShotDetector 4.0.0
+([decision](decisions/2026-12-30-ffmpeg-8-and-9.md)). The backlogs of both repositories have a row under Waiting.
 
-## Why now
+## Why move
 
 - The trigger from [2026-10-09](decisions/2026-10-09-ffmpeg-9-s-libraries.md) has fired: opencv-python 5.1.0.95 bundles
   FFmpeg 9 (libavcodec 63) on Linux and Windows, so scenedetect's frames come from it.
 - Results are not the reason. CI compares FFmpeg 8.1's libraries with scenedetect on OpenCV 5.1 and they are identical.
-- Security is. FrameReader's first NVD check listed 121 CVEs for FFmpeg 8.1.3, most of whose ranges end at 9.0 or 9.1,
-  with no 8.1.x fix recorded (FrameReader's docs/decisions/2026-11-27-security-policy.md). 8.1.4 fixed four that reach our
-  build. How many of the rest FFmpeg 9 closes is not counted yet: step 1.
+- Nor is security, today: the next section.
 - A system FFmpeg 9 would load in-process. Today it is only used through its executable.
+
+## The CVE count
+
+2026-12-31, FrameReader's tools/native_cves.py on the NVD's FFmpeg entries, beside FrameReader's triage of the high and
+critical ones (its tools/native_cves_not_affected.json):
+
+| FFmpeg | CVEs listed | High or critical | of those, fixed in 8.1.x by a backport | of those, in parts our build leaves out |
+|---|---|---|---|---|
+| 8.1.4 (ours) | 202 | 56 | 41 | 15 |
+| 9.0.2 | 195 | 55 | 39 | 15 |
+| 9.0.3 | 74 | 23 | 13 | 10 |
+| 9.1 | 28 | 10 | not looked at | not looked at |
+
+- The NVD records no 8.1.x backports, so its list for 8.1.4 is far too long: **none of the 56 reaches FrameReader's build.**
+  Of the medium and low ones two do (CVE-2026-125224 and 125243), which FrameReader's backlog handles with FFmpeg 8.1.5 or a
+  patch.
+- 9.0.2's remaining one (CVE-2026-125248) is in a Vulkan encoder. 9.0.3 has no CVE listed that 8.1.4 lacks.
+- The 13 listed against 9.0.3 are fixed in 8.1.4. Whether 9.0.x has the same backports was not checked: do so before
+  shipping any 9.0.x.
 
 ## What a trial showed
 
@@ -39,8 +57,7 @@ scenedetect, chunked runs on the real-world films, speed.
 ## What changes for users
 
 In-process decoding keeps working with a system FFmpeg 8 and starts working with a system FFmpeg 9. FrameReader.Native, the
-CLI tool and the release binaries move to FFmpeg 9 (assumed: shipping both would double their size, and the CVE reason
-only holds for 9). The executable keeps working with either.
+CLI tool and the release binaries move to FFmpeg 9 (assumed: shipping both would double their size). The executable keeps working with either.
 
 ## How to support both (open: step 2 settles it)
 
@@ -57,8 +74,8 @@ version of a package. The source compiles against both, and neither product's pu
 
 In FrameReader (its own repository):
 
-1. Run its CVE check against the FFmpeg 9 release to be used, and compare it with 8.1.4's. If 9 closes few of them, come
-   back to the owner before going on.
+1. The CVE count again for the FFmpeg 9 release to be used, with each one 8.1.x has fixed looked up in that release's
+   history.
 2. A prototype of the two ways above, trimmed and Native AOT included; the owner chooses.
 3. The native build on FFmpeg 9 for all five platforms, with the libraries' new names (avcodec 63, avformat 63,
    avutil 61, swscale 10, swresample 7, avfilter 12).

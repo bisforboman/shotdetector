@@ -39,8 +39,8 @@ ffprobe needed: faster and lighter, with the same results (see Performance). The
 packages (`win-x64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`, `osx-arm64`) carry them, built by us for
 decoding only; the CLI tool and binaries bundle them. A "shared" FFmpeg 8 build, or `ffmpeg-libs` on Alpine, works
 too. FFmpeg 9's libraries (libavcodec 63) don't load in-process: with only those, `Auto` uses the executable, and an
-FFmpeg 9 executable gives the same results (CI's comparison with scenedetect runs on it). We move to FFmpeg 9's
-libraries when OpenCV's wheels do, since scenedetect's frames come from OpenCV's FFmpeg.
+FFmpeg 9 executable gives the same results (CI's comparison with scenedetect runs on it). OpenCV's wheels bundle
+FFmpeg 9 since 5.1, and our results with FFmpeg 8's libraries are identical to scenedetect's on them.
 
 The ffmpeg and ffprobe executables (on `PATH`, or in `DetectionOptions.FfmpegDirectory` / `--ffmpeg-dir`) are still
 needed without those libraries, for URLs whose protocol the libraries lack (FrameReader.Native has http and

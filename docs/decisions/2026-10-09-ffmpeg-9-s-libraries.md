@@ -6,4 +6,5 @@ fallback, and move to 9 when OpenCV's wheels do (recommended)**; not chosen: mov
 would stop working in-process, and scenedetect's reference frames come from OpenCV's FFmpeg 8), or support both
 (our own bindings for ~90 functions and two struct layouts, or two FrameReader builds picked at runtime).
 
-Since 2026-12-30 ([2026-12-30-ffmpeg-8-and-9.md](2026-12-30-ffmpeg-8-and-9.md)) the plan is to support both.
+Since 2026-12-30 ([2026-12-30-ffmpeg-8-and-9.md](2026-12-30-ffmpeg-8-and-9.md)) the plan is to support both, and since
+2026-12-31 it waits.
